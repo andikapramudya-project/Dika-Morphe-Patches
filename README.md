@@ -3,7 +3,7 @@
 <p align="center">Morphe patches for GreatDay 8 — scheduled attendance that works even when the app is closed.</p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.11.1-d97706?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.11.2-d97706?style=flat-square" />
   <img alt="Status" src="https://img.shields.io/badge/status-experimental-d97706?style=flat-square" />
   <img alt="Target" src="https://img.shields.io/badge/target-GreatDay%201.79.1-555?style=flat-square" />
   <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-2563eb?style=flat-square" />
@@ -22,7 +22,7 @@
 
 ## Overview
 
-This repository holds [Morphe](https://github.com/MorpheApp/morphe-patches-template) patch sources for GreatDay 8 (`com.greatday.app`), currently at version **0.11.1**. It adds a scheduled, semi-automatic attendance flow on top of GreatDay's own clock-in screen — no fake location, no fake network state, no fake time.
+This repository holds [Morphe](https://github.com/MorpheApp/morphe-patches-template) patch sources for GreatDay 8 (`com.greatday.app`), currently at version **0.11.2**. It adds a scheduled, semi-automatic attendance flow on top of GreatDay's own clock-in screen — no fake location, no fake network state, no fake time.
 
 ## Patches
 
@@ -49,7 +49,7 @@ This repository holds [Morphe](https://github.com/MorpheApp/morphe-patches-templ
 | --- | --- |
 | Target | GreatDay 8 version 1.79.1 (build 22725), matched by six fingerprints |
 | Tested | Node tests, browser tests, patch application against the reference APK, alarm and location capture on an Android 16 emulator |
-| Not yet verified | A real device, queue import against a live GreatDay account, and the GreatDay server, for version 0.11.1 |
+| Not yet verified | A real device, queue import against a live GreatDay account, and the GreatDay server, for version 0.11.2 |
 
 **Note:** this patch answers `OK` to the `AntiTampering.verify` signature check, because the patched APK is re-signed and the app would otherwise refuse to start. No other check is touched.
 

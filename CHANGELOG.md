@@ -1,3 +1,8 @@
+# 0.11.2
+
+- Nama patch dan deskripsinya berbahasa Inggris; grup patch berganti nama menjadi Dika Patches.
+- Perilaku patch sama dengan 0.11.1.
+
 # 0.11.1
 
 - Aplikasi yang baru dibuka menunggu jembatan native sebelum merekam offline, sehingga rekaman latar belakang tidak lagi didahului jalur dalam aplikasi.
