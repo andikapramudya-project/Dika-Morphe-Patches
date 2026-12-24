@@ -1,71 +1,81 @@
-<h1 align="center">Dika Morphe Patches</h1>
+<h1 align="center">Dika Patches</h1>
 
-<p align="center">Kumpulan patch berbasis Morphe untuk GreatDay 8.</p>
+<p align="center">Morphe patches for GreatDay 8 — scheduled attendance that works even when the app is closed.</p>
 
 <p align="center">
-  <img alt="Versi" src="https://img.shields.io/badge/versi-0.11.1-d97706?style=flat-square" />
-  <img alt="Status" src="https://img.shields.io/badge/status-eksperimental-d97706?style=flat-square" />
+  <img alt="Version" src="https://img.shields.io/badge/version-0.11.1-d97706?style=flat-square" />
+  <img alt="Status" src="https://img.shields.io/badge/status-experimental-d97706?style=flat-square" />
   <img alt="Target" src="https://img.shields.io/badge/target-GreatDay%201.79.1-555?style=flat-square" />
-  <img alt="Lisensi" src="https://img.shields.io/badge/lisensi-GPL--3.0-2563eb?style=flat-square" />
+  <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-2563eb?style=flat-square" />
 </p>
 
 <p align="center">
+  <a href="#patches">Patches</a> ·
   <a href="#status">Status</a> ·
-  <a href="#struktur">Struktur</a> ·
+  <a href="#structure">Structure</a> ·
   <a href="#build">Build</a> ·
-  <a href="#dokumentasi">Dokumentasi</a> ·
-  <a href="#penafian">Penafian</a>
+  <a href="#documentation">Documentation</a> ·
+  <a href="#disclaimer">Disclaimer</a>
 </p>
 
 ---
 
-## Ringkasan
+## Overview
 
-Repositori ini memuat kode patch [Morphe](https://github.com/MorpheApp/morphe-patches-template) untuk aplikasi GreatDay 8 (`com.greatday.app`), versi **0.11.1**.
+This repository holds [Morphe](https://github.com/MorpheApp/morphe-patches-template) patch sources for GreatDay 8 (`com.greatday.app`), currently at version **0.11.1**. It adds a scheduled, semi-automatic attendance flow on top of GreatDay's own clock-in screen — no fake location, no fake network state, no fake time.
 
-## Cara kerja
+## Patches
 
-- Panel **Jadwal absen** ada di dalam menu profil GreatDay.
-- Pada jam jadwal (WITA), alarm Android bekerja walau GreatDay tertutup.
-- **Ada koneksi:** hanya notifikasi. Ketuk, lalu tekan tombol absen di halaman GreatDay.
-- **Tanpa koneksi:** lokasi dan jam asli direkam di latar belakang. Saat GreatDay dibuka, rekaman dimasukkan ke antrean offline GreatDay lewat fungsi aplikasi itu sendiri.
-- Seluruh antrean ditahan sampai tombol **Kirim sekarang** ditekan, juga setelah koneksi kembali.
-- Tanggal libur atau cuti dapat dilewati.
-- Tidak ada pemalsuan lokasi, waktu, atau status jaringan.
+| Patch | What it does |
+| --- | --- |
+| **Scheduled Attendance** | Records offline attendance on your WITA schedule, even while GreatDay is closed. |
+| **Attendance Reminders** | Notifies you at your clock-in and clock-out times. |
+| **Confirm Before Sending** | Holds offline attendance until you press Send. |
+| **Diagnostics** | Shows detailed status and exports logs. |
+
+## How it works
+
+- A **Jadwal absen** (Attendance Schedule) panel lives inside GreatDay's own profile menu.
+- At the scheduled time (WITA), an Android alarm fires whether or not GreatDay is open.
+- **With a connection:** you only get a notification. Tap it, then press GreatDay's own attendance button.
+- **Without a connection:** the real GPS fix and timestamp are captured in the background. Once GreatDay is opened, the capture is handed to GreatDay's own offline queue through its own functions.
+- The whole queue stays held until **Send now** is pressed, even after the connection comes back.
+- Holidays and leave days can be skipped.
+- No location, time, or network state is ever faked.
 
 ## Status
 
-| Aspek | Keterangan |
+| Aspect | Detail |
 | --- | --- |
-| Target | APK GreatDay 8 versi 1.79.1 (22725), dicocokkan lewat enam fingerprint |
-| Pengujian | Tes Node, tes browser, penerapan patch ke APK acuan, alarm dan perekaman lokasi di emulator Android 16 |
-| Belum diuji | Perangkat nyata, pemasukan ke antrean dengan akun GreatDay, dan server GreatDay untuk versi 0.11.1 |
+| Target | GreatDay 8 version 1.79.1 (build 22725), matched by six fingerprints |
+| Tested | Node tests, browser tests, patch application against the reference APK, alarm and location capture on an Android 16 emulator |
+| Not yet verified | A real device, queue import against a live GreatDay account, and the GreatDay server, for version 0.11.1 |
 
-**Perhatian:** patch ini menjawab `OK` pada pemeriksaan tanda tangan `AntiTampering.verify`, karena APK hasil patch ditandatangani ulang dan aplikasi akan berhenti tanpa itu. Pemeriksaan lain tidak diubah.
+**Note:** this patch answers `OK` to the `AntiTampering.verify` signature check, because the patched APK is re-signed and the app would otherwise refuse to start. No other check is touched.
 
-## Struktur
+## Structure
 
 ```text
-patches/          Patch Morphe (Kotlin) dan resource JavaScript
-native-runtime/   Alarm, notifikasi, dan perekaman lokasi (Java)
-tests/            Pengujian JavaScript dan browser
-scripts/          Pemeriksaan APK target
-docs/             Kompatibilitas, pengembangan, uji perangkat
-patches-bundle.json   Metadata bundle untuk Morphe
+patches/          Morphe patch sources (Kotlin) and bundled JavaScript resources
+native-runtime/   Background alarm, notification and location capture (Java)
+tests/            Node and browser tests
+scripts/          Reference-APK verification
+docs/             Compatibility, development and device-test notes
+patches-bundle.json   Bundle metadata for Morphe
 ```
 
 ## Build
 
-**Prasyarat:** JDK 21, Android SDK Platform 36 dengan Build Tools 36.0.0, dan akses ke dependensi Morphe.
+**Prerequisites:** JDK 21, Android SDK Platform 36 with Build Tools 36.0.0, and access to Morphe's dependencies.
 
 ```powershell
 .\gradlew.bat buildAndroid --console=plain
 ```
 
-Bila registry GitHub Packages meminta autentikasi, simpan `gpr.user` dan `gpr.key` pada konfigurasi Gradle pribadi di luar repositori, atau lewat environment yang didukung `settings.gradle.kts`. **Jangan men-commit token.**
+If the GitHub Packages registry asks for authentication, keep `gpr.user` and `gpr.key` in a personal Gradle configuration outside this repository, or in an environment `settings.gradle.kts` already supports. **Never commit a token.**
 
 <details>
-<summary>Pengujian</summary>
+<summary>Testing</summary>
 
 ```sh
 node --test tests/scheduler.test.cjs
@@ -76,23 +86,23 @@ node tests/browser-smoke.cjs
 
 </details>
 
-## Rilis
+## Releases
 
-Rilis lokal berada di `releases/`; cocokkan SHA-256 pada `releases/SHA256SUMS.txt`. Folder ini diabaikan Git dan diunggah terpisah melalui GitHub Releases. Sesuaikan metadata sumber dan `patches-bundle.json` bila repositori dipindahkan atau dijadikan sumber Morphe baru.
+Built bundles are published under [Releases](../../releases); `patches-bundle.json` points Morphe at the latest one. Update that file's `download_url` and `version` whenever a new release goes out, and if this repository is ever renamed or moved, update its `source` fields too.
 
-## Dokumentasi
+## Documentation
 
-| Dokumen | Isi |
+| Document | Covers |
 | --- | --- |
-| [CHANGELOG.md](CHANGELOG.md) | Riwayat perubahan |
-| [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Audit kompatibilitas dan fingerprint target |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Panduan pengembangan |
-| [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md) | Checklist uji perangkat |
+| [CHANGELOG.md](CHANGELOG.md) | Version history |
+| [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Compatibility audit and target fingerprints |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development guide |
+| [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md) | Device test checklist |
 
-## Penafian
+## Disclaimer
 
-Proyek ini tidak berafiliasi dengan pengembang GreatDay maupun proyek Morphe. Gunakan hanya pada aplikasi yang Anda miliki secara sah dan sesuai kebijakan serta ketentuan penggunaan yang berlaku, termasuk ketentuan perusahaan Anda.
+This project is not affiliated with GreatDay's developer or the Morphe project. Use it only on an application you lawfully own, and only in line with the policies and terms that apply to it, including your employer's.
 
-## Lisensi
+## License
 
-[GNU GPL v3](LICENSE). Pemberitahuan dari template Morphe dipertahankan pada [NOTICE](NOTICE), termasuk pembatasan penggunaan nama Morphe pada versi turunan.
+[GNU GPL v3](LICENSE). Notices from the Morphe template are preserved in [NOTICE](NOTICE), including restrictions on using the Morphe name in derivative versions.

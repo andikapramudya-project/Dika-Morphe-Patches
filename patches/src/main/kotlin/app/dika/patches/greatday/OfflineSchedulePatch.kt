@@ -121,17 +121,17 @@ private fun featurePatch(name: String, description: String, flag: String, select
 
 @Suppress("unused")
 val offlineSchedulePatch = featurePatch(
-    "Absen terjadwal", "Rekam lokasi offline sesuai jadwal WITA, juga saat GreatDay tertutup.", "scheduler", true,
+    "Scheduled Attendance", "Records offline attendance on your WITA schedule, even while GreatDay is closed.", "scheduler", true,
 )
 @Suppress("unused")
 val attendanceReminderPatch = featurePatch(
-    "Pengingat absen", "Notifikasi sesuai jadwal masuk dan pulang.", "reminders", true,
+    "Attendance Reminders", "Notifies you at your clock-in and clock-out times.", "reminders", true,
 )
 @Suppress("unused")
 val confirmOfflineSendPatch = featurePatch(
-    "Konfirmasi sebelum kirim", "Tahan absensi offline sampai tombol Kirim ditekan.", "sendGate", true,
+    "Confirm Before Sending", "Holds offline attendance until you press Send.", "sendGate", true,
 )
 @Suppress("unused")
 val attendanceDiagnosticsPatch = featurePatch(
-    "Diagnostik", "Tampilkan rincian pemeriksaan dan ekspor log.", "diagnostics", false,
+    "Diagnostics", "Shows detailed status and exports logs.", "diagnostics", false,
 )

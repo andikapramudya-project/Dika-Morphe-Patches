@@ -88,7 +88,7 @@ group = "app.dika"
 
 patches {
     about {
-        name = "Dika GreatDay 8 patches"
+        name = "Dika Patches"
         description = "Absen otomatis, pengingat, dan pengaturan GreatDay"
         source = "https://github.com/andikapramudya-project/dika-morphe-patches"
         author = "andikapramudyadika"
@@ -108,7 +108,7 @@ tasks.register("verifyPatchChoices") {
         URLClassLoader(paths.map { it.toURI().toURL() }.toTypedArray(), javaClass.classLoader).use { loader ->
             val declarations = loader.loadClass("app.dika.patches.greatday.OfflineSchedulePatchKt")
             val getters = listOf("getOfflineSchedulePatch", "getAttendanceReminderPatch", "getConfirmOfflineSendPatch", "getAttendanceDiagnosticsPatch")
-            val expected = listOf("Absen terjadwal", "Pengingat absen", "Konfirmasi sebelum kirim", "Diagnostik")
+            val expected = listOf("Scheduled Attendance", "Attendance Reminders", "Confirm Before Sending", "Diagnostics")
             val shared = declarations.getMethod("getGreatDayIntegrationPatch").invoke(null)
             check(shared.javaClass.getMethod("getName").invoke(shared) == null)
             val native = loader.loadClass("app.dika.patches.greatday.NativeAttendancePatchKt")
