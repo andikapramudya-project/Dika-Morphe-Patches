@@ -3,8 +3,8 @@
 <p align="center">Kumpulan patch berbasis Morphe untuk GreatDay 8.</p>
 
 <p align="center">
-  <img alt="Versi" src="https://img.shields.io/badge/versi-0.9.0--trial.1-d97706?style=flat-square" />
-  <img alt="Status" src="https://img.shields.io/badge/status-trial-d97706?style=flat-square" />
+  <img alt="Versi" src="https://img.shields.io/badge/versi-0.10.0-d97706?style=flat-square" />
+  <img alt="Status" src="https://img.shields.io/badge/status-eksperimental-d97706?style=flat-square" />
   <img alt="Target" src="https://img.shields.io/badge/target-GreatDay%201.79.1-555?style=flat-square" />
   <img alt="Lisensi" src="https://img.shields.io/badge/lisensi-GPL--3.0-2563eb?style=flat-square" />
 </p>
@@ -21,30 +21,34 @@
 
 ## Ringkasan
 
-Repositori ini memuat kode patch [Morphe](https://github.com/MorpheApp/morphe-patches-template) untuk aplikasi GreatDay 8 (`com.greatday.app`). Versi sumber saat ini adalah **0.9.0-trial.1**. Basis kode patch versi Hermes terdahulu telah digabung ke satu sumber.
+Repositori ini memuat kode patch [Morphe](https://github.com/MorpheApp/morphe-patches-template) untuk aplikasi GreatDay 8 (`com.greatday.app`), versi **0.10.0**.
 
-Tahap trial ini menguji jadwal native dengan alarm exact (bawaan 07:00 dan 19:00 WITA, Senin–Jumat), notifikasi, dan penyimpanan lokasi sementara di penyimpanan privat patch. Hook ke GreatDay mengembalikan `NOT_IMPLEMENTED`, sehingga patch **belum mencatat apa pun ke antrean GreatDay**.
+## Cara kerja
+
+- Panel **Jadwal absen** ada di dalam menu profil GreatDay.
+- Pengingat muncul sesuai jadwal WITA. Saat GreatDay dibuka (atau pengingat diketuk) dalam 15 menit sejak jadwal, pencatatan dimulai lewat fungsi asli GreatDay.
+- **Online:** halaman absen GreatDay dibuka; pengguna menekan tombol absen dan kehadiran langsung terkirim.
+- **Tanpa koneksi:** lokasi dicatat ke antrean offline GreatDay. Seluruh antrean ditahan sampai tombol **Kirim sekarang** ditekan, juga setelah koneksi kembali.
+- Tanggal libur atau cuti dapat dilewati.
+- Tidak ada pemalsuan lokasi, waktu, atau status jaringan.
 
 ## Status
 
 | Aspek | Keterangan |
 | --- | --- |
-| Rilis | Trial; bukan rilis stabil |
 | Target | APK GreatDay 8 versi 1.79.1 (22725), dicocokkan lewat enam fingerprint |
-| Hook GreatDay | `NOT_IMPLEMENTED` |
-| Pengiriman offline | Gerbang pengiriman dan konfirmasi pengguna dipertahankan |
-| Pengujian perangkat | Poco X7; Doze mendalam/semalaman belum diuji |
+| Pengujian | Tes Node, tes browser dengan layanan tiruan, penerapan patch ke APK acuan |
+| Belum diuji | Perangkat nyata dan server GreatDay untuk versi 0.10.0 |
 
-Batasan integrasi native dicatat pada [docs/NATIVE-TRIAL.md](docs/NATIVE-TRIAL.md). Repositori tidak memuat APK GreatDay, kredensial perusahaan, data lokasi pengguna, maupun APK uji.
+**Perhatian:** patch ini menjawab `OK` pada pemeriksaan tanda tangan `AntiTampering.verify`, karena APK hasil patch ditandatangani ulang dan aplikasi akan berhenti tanpa itu. Pemeriksaan lain tidak diubah.
 
 ## Struktur
 
 ```text
 patches/          Patch Morphe (Kotlin) dan resource JavaScript
-native-runtime/   Extension native Android (alarm, service, penyimpanan)
 tests/            Pengujian JavaScript dan browser
-scripts/          Pemeriksaan target dan artefak
-docs/             Kompatibilitas, pengembangan, uji perangkat, uji native
+scripts/          Pemeriksaan APK target
+docs/             Kompatibilitas, pengembangan, uji perangkat
 patches-bundle.json   Metadata bundle untuk Morphe
 ```
 
@@ -62,14 +66,12 @@ Bila registry GitHub Packages meminta autentikasi, simpan `gpr.user` dan `gpr.ke
 <summary>Pengujian</summary>
 
 ```sh
-node tests/scheduler.test.cjs
-node tests/background.test.cjs
-node tests/native.test.cjs
+node --test tests/scheduler.test.cjs
+node tests/browser-smoke.cjs
+./gradlew :patches:verifyPatchChoices :patches:buildAndroid
+./gradlew :patches:verifyTarget -PtargetApk=/path/to/GreatDay-original.apk
 ```
 
-Daftar lengkap pemeriksaan (browser smoke, Robolectric, verifikasi APK target, dan artefak) ada di [docs/NATIVE-TRIAL.md](docs/NATIVE-TRIAL.md).
-
-Validasi lokal terakhir (22 November 2026): 78 pengujian JavaScript dan `buildAndroid` offline lulus. Belum diuji terhadap server atau akun nyata.
 </details>
 
 ## Rilis
@@ -84,7 +86,6 @@ Rilis lokal berada di `releases/`; cocokkan SHA-256 pada `releases/SHA256SUMS.tx
 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Audit kompatibilitas dan fingerprint target |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Panduan pengembangan |
 | [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md) | Checklist uji perangkat |
-| [docs/NATIVE-TRIAL.md](docs/NATIVE-TRIAL.md) | Panduan dan batasan uji native |
 
 ## Penafian
 

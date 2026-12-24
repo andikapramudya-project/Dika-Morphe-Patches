@@ -1,3 +1,11 @@
+# 0.10.0
+
+- Alur semi-otomatis: pengingat lalu pencatatan saat GreatDay dibuka. Runtime native dummy, hook DEX, dan jalur latar belakang lama dihapus.
+- Online membuka halaman absen GreatDay; antrean offline ditahan sampai tombol Kirim ditekan (kini dipilih secara default).
+- Panel dipindah ke menu profil sebagai halaman penuh bergaya GreatDay (header dan tombol kembali, font, warna, serta tema terang/gelap aplikasi); tombol melayang dan entri menu samping dihapus.
+- Tanggal libur dan cuti; reset percobaan hanya pada pilihan Diagnostik.
+- Perbaikan teks rusak (charset skrip) dan `android:debuggable` tidak lagi diaktifkan.
+
 # 0.9.0-trial.1
 
 - Menambahkan extension DEX native untuk alarm exact 07:00/19:00 WITA, receiver alarm/boot, foreground service lokasi, dan konfigurasi/reservasi persisten.

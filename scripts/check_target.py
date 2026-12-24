@@ -10,7 +10,6 @@ import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 RESOURCE = ROOT / 'patches/src/main/resources/greatday8'
-TRIAL = 'private const val TRIAL_BUILD = true' in (ROOT / 'patches/src/main/kotlin/app/dika/patches/greatday/OfflineSchedulePatch.kt').read_text()
 PREVIEW = 'this.defaultTimeoutAtt=5}ngOnInit(){'
 OFFLINE = 'ngOnInit(){this.params=this.navigationService.getParams()||this.navParams.get("params")}'
 
@@ -23,18 +22,12 @@ def once(text, anchor, replacement):
 
 def transform(path, text):
     if path == 'assets/capacitor.config.json':
-        config = json.loads(text)
-        if TRIAL:
-            config.setdefault('android', {})['useLegacyBridge'] = True
-        return json.dumps(config)
+        return text
     if path.endswith('index.html'):
-        return once(text, '</head>', '<script src="dika/features.js"></script><script src="dika/core.js"></script><script src="dika/runtime.js"></script><script src="dika/background.js"></script><script src="dika/native.js"></script><script src="dika/ui.js"></script></head>')
+        return once(text, '</head>', ''.join(f'<script charset="utf-8" src="dika/{n}.js"></script>' for n in ('features', 'core', 'runtime', 'ui')) + '</head>')
     if '61543.' in path:
         text = once(text, 'this.livenessGestureStatus=!1}get googlePlayServicesAvailable(){',
                     'this.livenessGestureStatus=!1;globalThis.DikaOffline?.attachMachine(this);}get googlePlayServicesAvailable(){')
-        if TRIAL:
-            text = once(text, 'getCurrentTime(){return new Promise(X=>{var J;this.attendanceApi.getCurrentTime()',
-                        'getCurrentTime(){if(globalThis.DikaOffline?.backgroundRunner?.useOfflineDeviceTime(this))return Promise.resolve((new Date).toISOString());return new Promise(X=>{var J;this.attendanceApi.getCurrentTime()')
         text = once(text, 'this.previousRouteData=""}get previousRoute(){',
                     'this.previousRouteData="";globalThis.DikaOffline?.attachNavigation(this);}get previousRoute(){')
         text = once(text, 'this.resultSyncOffline$=new i.Subject}get isSync(){',
@@ -42,8 +35,7 @@ def transform(path, text):
         text = once(text, 'J.hideMap||null!=X&&X.isAttendanceBarcode&&J.networkService.isOffline||J.networkService.isOffline',
                     'globalThis.DikaOffline?.requiresLocation(J)||J.hideMap||null!=X&&X.isAttendanceBarcode&&J.networkService.isOffline||J.networkService.isOffline')
         anchor = 'syncAttendanceOffline(w){var H=this;return(0,s.A)(function*(){try{if(H.stopSync||H.isSync)return;'
-        trial = 'private const val TRIAL_BUILD = true' in (ROOT / 'patches/src/main/kotlin/app/dika/patches/greatday/OfflineSchedulePatch.kt').read_text()
-        guard = 'globalThis.DikaOffline?.syncGate(w,H);return;' if trial else 'if(globalThis.DikaOffline&&globalThis.DikaOffline.syncGate(w,H)===false)return;'
+        guard = 'if(!globalThis.DikaOffline||globalThis.DikaOffline.syncGate(w,H)===false)return;'
         return once(text, anchor, anchor + guard)
     text = once(text, PREVIEW, PREVIEW + 'globalThis.DikaOffline?.attachPreview(this);')
     if '86035.' not in path:
@@ -64,9 +56,6 @@ def check(apk):
             if hashlib.sha256(data).hexdigest() != digest:
                 raise ValueError(f'Unsupported APK content: {path}')
             transformed = transform(path, data.decode('utf-8'))
-            if path.endswith('.json') and TRIAL:
-                config = json.loads(transformed)
-                assert config['android']['useLegacyBridge'] is True
             if path.endswith('.js'):
                 target = pathlib.Path(temp, f'chunk-{index}.js')
                 target.write_text(transformed)
@@ -131,25 +120,23 @@ const s = { A: generator => function(...args) {
 
 def verify_device_time(text, directory):
     """Exercise the actual shipped time method; no server or device mutations."""
-    start = text.index('getCurrentTime(){return new Promise(X=>') if not TRIAL else text.index('getCurrentTime(){if(globalThis.DikaOffline?.backgroundRunner?')
+    start = text.index('getCurrentTime(){return new Promise(X=>')
     method = text[start:text.index('confirmWithOutCamera(){}', start)]
     fixture = r'''
 const assert=require('node:assert/strict'),vm=require('node:vm');
 (async()=>{
- for(const owned of [false,true]) for(const attached of [false,true]) {
   let requests=0;
-  const scope={p:{timeout:()=>null},s:{A:()=>{}},DikaOffline:attached?{backgroundRunner:{useOfflineDeviceTime:()=>owned}}:undefined};
+  const scope={p:{timeout:()=>null},s:{A:()=>{}}};
   const machine=vm.runInNewContext('({'+METHOD+'})',scope);
   machine.attendanceApi={getCurrentTime(){requests++;return{pipe(){return{subscribe(observer){observer.error();}};}};}};
   const before=Date.now(),time=Date.parse(await machine.getCurrentTime());
   assert.ok(time>=before&&time<=Date.now(),'Actual current time, never the schedule time');
-  assert.equal(requests,TRIAL&&owned&&attached?0:1);
- }
- console.log('PASS isolated shipped time: owned offline fallback uses actual clock; other requests unchanged');
+  assert.equal(requests,1);
+ console.log('PASS isolated shipped time: unmodified, falls back to the actual clock');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 '''
     target = directory / 'device-time.cjs'
-    target.write_text('const METHOD=' + json.dumps(method) + ';const TRIAL=' + json.dumps(TRIAL) + ';\n' + fixture, encoding='utf-8')
+    target.write_text('const METHOD=' + json.dumps(method) + ';\n' + fixture, encoding='utf-8')
     subprocess.run(['node', str(target)], check=True)
 
 

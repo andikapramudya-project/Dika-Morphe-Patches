@@ -48,10 +48,10 @@ test('notification dates are future-only, bounded, and in WITA', () => {
   assert.equal(Core.notificationPlan({ ...config, enabled: false }, NOW).length, 0);
 });
 
-function fixture({ allowed = true, visible = true, failStore = false, trial = true } = {}) {
+function fixture({ allowed = true, visible = true, failStore = false, diagnostics = true } = {}) {
   let now = NOW;
   const map = new Map(), doc = { visibilityState: visible ? 'visible' : 'hidden', querySelectorAll: () => [] };
-  const app = new Integration({ root: {}, document: doc, now: () => now, features: { trial },
+  const app = new Integration({ root: {}, document: doc, now: () => now, features: { diagnostics },
     storage: { getItem: k => map.get(k) || null, setItem: (k, v) => map.set(k, v) } });
   app.refreshNotifications = async () => {};
   const machine = { auth: { gdAuth: { id: 'company-test', userId: 'user-test' }, companySetting: { offlineMode: allowed } },
@@ -74,9 +74,9 @@ function fixture({ allowed = true, visible = true, failStore = false, trial = tr
 }
 test('only the native persisted result produces stored-offline status', async () => {
   const f = fixture(); await f.app.poll();
-  assert.equal(f.calls(), 1); assert.equal(f.app.engine.ledger['2026-11-06:in:08:00'].status, 'running');
+  assert.equal(f.calls(), 1); assert.equal(f.app.engine.ledger['2026-11-06:in'].status, 'running');
   f.activatePreview(); await f.app.poll();
-  assert.equal(f.saves(), 1); assert.equal(f.app.engine.ledger['2026-11-06:in:08:00'].status, 'stored-offline');
+  assert.equal(f.saves(), 1); assert.equal(f.app.engine.ledger['2026-11-06:in'].status, 'stored-offline');
   await f.app.poll(); assert.equal(f.saves(), 1);
 });
 test('hidden WebView waits and a manual opening catches up one minute later', async () => {
@@ -85,14 +85,14 @@ test('hidden WebView waits and a manual opening catches up one minute later', as
 });
 test('company offline permission is required', async () => {
   const f = fixture({ allowed: false }); await f.app.poll(); assert.equal(f.calls(), 0);
-  assert.equal(f.app.engine.ledger['2026-11-06:in:08:00'], undefined);
+  assert.equal(f.app.engine.ledger['2026-11-06:in'], undefined);
 });
 test('manual or unrelated records cannot be attributed to an automatic attempt', async () => {
   const f = fixture(); await f.app.poll();
   f.app.captured(null, { id: 'manual', attOn: 'offline' });
   assert.equal(f.app.active.recordId, 'new-record');
   f.app.persisted({ id: 'manual' }, [{ id: 'manual' }]);
-  assert.equal(f.app.engine.ledger['2026-11-06:in:08:00'].status, 'running');
+  assert.equal(f.app.engine.ledger['2026-11-06:in'].status, 'running');
 });
 test('photo requirements, host button guards, online mode and wrong record prevent auto-save', async () => {
   const mutations = [
@@ -108,7 +108,7 @@ test('photo requirements, host button guards, online mode and wrong record preve
 });
 test('failed native storage is not reported as success or retried', async () => {
   const f = fixture({ failStore: true }); await f.app.poll(); f.activatePreview(); await f.app.poll();
-  assert.equal(f.app.engine.ledger['2026-11-06:in:08:00'].status, 'needs-user');
+  assert.equal(f.app.engine.ledger['2026-11-06:in'].status, 'needs-user');
   await f.app.poll(); assert.equal(f.saves(), 1); assert.equal(f.calls(), 1);
 });
 test('account changes cancel the active attempt and do not inherit enabled schedules', async () => {
@@ -116,11 +116,11 @@ test('account changes cancel the active attempt and do not inherit enabled sched
   const previous = f.app.engine;
   f.machine.auth.gdAuth.userId = 'other-user'; await f.app.poll();
   assert.equal(f.saves(), 0); assert.equal(f.app.engine.config.enabled, false);
-  assert.equal(previous.ledger['2026-11-06:in:08:00'].status, 'needs-user');
+  assert.equal(previous.ledger['2026-11-06:in'].status, 'needs-user');
 });
 test('a late preview never triggers delayed automatic saving', async () => {
   const f = fixture(); await f.app.poll(); f.activatePreview(); f.setNow(NOW + 91000); await f.app.poll();
-  assert.equal(f.saves(), 0); assert.equal(f.app.engine.ledger['2026-11-06:in:08:00'].status, 'needs-user');
+  assert.equal(f.saves(), 0); assert.equal(f.app.engine.ledger['2026-11-06:in'].status, 'needs-user');
 });
 test('notification disable operations are serialized and cancel only owned ids', async () => {
   const f = fixture(), operations = [];
@@ -162,12 +162,13 @@ test('root services bind the active online account without an offline-menu visit
     f.app.attachMachine(f.machine); f.app.attachNavigation(nav);
     await f.app.poll();
     assert.equal(calls.length, 1);
-    assert.deepEqual(calls[0], { isAttendanceBarcode: false, isOnline: false, isOnCall: false });
+    assert.deepEqual(calls[0], { isAttendanceBarcode: false, isOnline: online, isOnCall: false });
     assert.deepEqual(network, { isOnline: online, isOffline: !online });
-    assert.equal(navigated[0][0], '/hr/attendance/attendance-record-time/time-attendance-preview');
+    assert.equal(navigated[0][0], '/hr/attendance/attendance-record-time/time-attendance-preview' + (online ? '-v2' : ''));
     assert.equal(navigated[0][1].datetime, 'original-time');
-    assert.equal(navigated[0][1].attOn, 'offline');
-    f.activatePreview(); await f.app.poll(); assert.equal(f.saves(), 1);
+    assert.equal(navigated[0][1].attOn, online ? undefined : 'offline');
+    f.activatePreview(); await f.app.poll(); assert.equal(f.saves(), online ? 0 : 1); // Online is submitted by the user.
+    if (online) assert.equal(f.app.engine.ledger['2026-11-06:in'].status, 'online-preview');
   }
 });
 test('offline storage never waits for online button lookup or selects yesterday/tomorrow', async () => {
@@ -197,8 +198,9 @@ test('legacy profiles migrate to WITA while preserving times, workdays, and rese
 });
 
 test('diagnostics expose gate state without credentials', async () => {
-  const f = fixture({ trial: false }); f.app.features.sendGate = true;
-  const sync = { syncAttendanceOffline: async () => {} };
+  const f = fixture(); f.app.features.sendGate = true;
+  let sync;
+  sync = { baseStorage: { getGreatdayStorage: async () => [{ id: 'q1' }, { id: 'q2' }] }, syncAttendanceOffline: async records => { assert.equal(f.app.syncGate(records, sync), true); } };
   assert.equal(f.app.syncGate([{ id: 'q1' }, { id: 'q2' }], sync), false);
   const d = f.app.diagnostics();
   assert.equal(d.zone, Core.ZONE);
@@ -207,10 +209,9 @@ test('diagnostics expose gate state without credentials', async () => {
   assert.equal(d.accountKnown, true);
   const text = JSON.stringify(d);
   assert.ok(!text.includes('company-test') && !text.includes('user-test') && !text.includes('dika.offline'));
-  assert.equal(f.app.confirmSend(), true);
+  assert.equal(await f.app.confirmSend(), true);
   assert.deepEqual(f.app.diagnostics().pendingIds, []);
-  assert.equal(f.app.syncGate([{ id: 'q1' }, { id: 'q2' }], sync), true); // approved batch passes
-  assert.equal(f.app.diagnostics().pendingIds.length, 0);
+  assert.equal(f.app.syncGate([{ id: 'q1' }, { id: 'q2' }], sync), false); // one press never approves a later send
 });
 
 test('signature bypass answers only the AntiTampering verify call', async () => {
@@ -239,7 +240,7 @@ test('native navigation dismissal cannot hold the scheduler busy', { timeout: 10
   await f.app.poll();
   assert.equal(f.app.engine.busy, false);
   f.activatePreview(); await f.app.poll();
-  assert.equal(f.app.engine.ledger['2026-11-06:in:08:00'].status, 'stored-offline');
+  assert.equal(f.app.engine.ledger['2026-11-06:in'].status, 'stored-offline');
 });
 
 test('catch-up stops at 15 minutes, never before the slot or on another local day', () => {
@@ -253,7 +254,7 @@ test('catch-up stops at 15 minutes, never before the slot or on another local da
 
 test('late permission and overlays wait without consuming the slot', async () => {
   const f = fixture({ allowed: false }); await f.app.poll();
-  assert.equal(f.app.engine.ledger['2026-11-06:in:08:00'], undefined);
+  assert.equal(f.app.engine.ledger['2026-11-06:in'], undefined);
   f.machine.auth.companySetting.offlineMode = true;
   f.app.visible = selector => selector === 'ion-alert,ion-loading';
   await f.app.poll(); assert.equal(f.calls(), 0);
@@ -289,7 +290,7 @@ test('camera-required accounts wait without recording or changing their settings
 test('settings that are still loading do not disable the engine or consume the slot', async () => {
   const f=fixture();f.machine.getAttendanceSetting=()=>{throw Error('loading');};
   await f.app.poll();assert.ok(f.app.engine);assert.equal(f.calls(),0);
-  assert.equal(f.app.engine.ledger['2026-11-06:in:08:00'],undefined);
+  assert.equal(f.app.engine.ledger['2026-11-06:in'],undefined);
   f.machine.getAttendanceSetting=()=>({takePhoto:false});await f.app.poll();assert.equal(f.calls(),1);
 });
 
@@ -297,7 +298,7 @@ test('missing, invalid and cached coordinates are never saved as automatic atten
   for (const geolocation of [null,{latitude:0,longitude:0},{latitude:NaN,longitude:119},{latitude:91,longitude:119},{latitude:-5,longitude:119,cacheLocation:true}]) {
     const f=fixture(); f.controller.recordAttendance=()=>{const ticket=f.app.ticketFor(f.controller); f.app.captured(ticket,{id:'new-record',attOn:'offline',geolocation});};
     await f.app.poll(); f.activatePreview(); await f.app.poll();
-    assert.equal(f.saves(),0); assert.equal(f.app.engine.ledger['2026-11-06:in:08:00'].status,'needs-user');
+    assert.equal(f.saves(),0); assert.equal(f.app.engine.ledger['2026-11-06:in'].status,'needs-user');
   }
 });
 
@@ -320,14 +321,14 @@ test('delayed queue reads cannot leak records across an account change', async (
 
 test('an interrupted record with a confirmed ID is reconciled without recording again', async () => {
   const f=fixture();await f.app.poll();
-  const entry=f.app.engine.ledger['2026-11-06:in:08:00'];entry.status='interrupted';f.app.active=null;
+  const entry=f.app.engine.ledger['2026-11-06:in'];entry.status='interrupted';f.app.active=null;
   f.app.attachSync({baseStorage:{getGreatdayStorage:async()=>[{id:entry.recordId}]}});
   await f.app.refreshQueue(true);await f.app.poll();
   assert.equal(f.calls(),1);assert.equal(entry.status,'stored-offline');
 });
 
 test('without the optional send gate, GreatDay retains its normal sync behavior', () => {
-  const f=fixture({trial:false});assert.equal(f.app.features.sendGate,false);
+  const f=fixture();assert.equal(f.app.features.sendGate,false);
   assert.equal(f.app.syncGate([{id:'manual'}],{syncAttendanceOffline:async()=>{}}),true);
   assert.equal(f.app.pending,null);
 });
@@ -342,7 +343,7 @@ test('reminder-only selection never records and uses concise notification text',
   };
   await f.app.poll();assert.equal(f.calls(),0);
   await f.app.refreshNotifications(false);assert.ok(sent.length>0);
-  assert.equal(sent[0].title,'Absen pulang');assert.equal(sent[0].body,'Buka GreatDay untuk mencatat kehadiran.');
+  assert.equal(sent[0].title,'Absen pulang');assert.equal(sent[0].body,'Ketuk untuk mencatat kehadiran.');
   f.app.features.reminders=false;sent.length=0;await f.app.refreshNotifications(false);assert.equal(sent.length,0);
 });
 
@@ -394,10 +395,7 @@ test('current schedule status separates earlier attempts, local queue and unknow
   assert.equal(f.app.scheduleState()[0].state, 'queue-missing');
   assert.equal(f.app.engine.history.at(-1).status, 'stored-offline'); // Preserve the historical fact.
   await f.app.configure({ ...config, inTime: '08:05' });
-  assert.equal(f.app.scheduleState()[0].state, 'scheduled');
-  assert.equal(f.app.scheduleState()[0].recordId, null);
-  f.setNow(NOW + 5 * 60000); assert.equal(f.app.scheduleState()[0].state, 'waiting');
-  f.setNow(NOW + 21 * 60000); assert.equal(f.app.scheduleState()[0].state, 'missed');
+  assert.equal(f.app.scheduleState()[0].state, 'already-attempted');
   f.app.queueIds = null; await f.app.configure(config);
   assert.equal(f.app.scheduleState()[0].state, 'saved-unchecked');
 });
@@ -424,24 +422,23 @@ test('clearing history preserves anti-duplicate reservations and native queue da
 test('trial reset removes only selected current WITA-day reservations and permits an explicit repeat', async () => {
   const f=fixture(); await f.app.poll(); f.activatePreview(); await f.app.poll();
   f.app.engine.ledger['2026-11-05:in:08:00']={key:'2026-11-05:in:08:00',status:'stored-offline'};
-  f.app.engine.ledger['2026-11-06:out:21:55']={key:'2026-11-06:out:21:55',status:'interrupted'};
+  f.app.engine.ledger['2026-11-06:out']={key:'2026-11-06:out',status:'interrupted'};
   const queue=[...f.app.queueIds]; assert.equal(f.app.resetTrial('in'),1);
-  assert.equal(f.app.engine.ledger['2026-11-06:in:08:00'],undefined);
-  assert.ok(f.app.engine.ledger['2026-11-05:in:08:00']); assert.ok(f.app.engine.ledger['2026-11-06:out:21:55']);
+  assert.equal(f.app.engine.ledger['2026-11-06:in'],undefined);
+  assert.ok(f.app.engine.ledger['2026-11-05:in:08:00']); assert.ok(f.app.engine.ledger['2026-11-06:out']);
   assert.deepEqual(f.app.queueIds,queue); assert.equal(f.saves(),1);
   assert.equal(f.app.engine.history.at(-1).status,'reset-test');
   f.app.visible=()=>false; await f.app.poll(); assert.equal(f.calls(),2);
 });
 
-test('reset and clearing are blocked during active work, and reset is unavailable in final mode', async () => {
+test('reset and clearing are blocked during active work, and reset needs Diagnostik', async () => {
   const f=fixture(); await f.app.poll();
   assert.throws(()=>f.app.resetTrial('in'),/Tunggu proses/);
   assert.throws(()=>f.app.clearHistory(),/Tunggu proses/);
   f.activatePreview(); await f.app.poll(); f.app.engine.busy=true;
   assert.throws(()=>f.app.resetTrial('in'),/Tunggu proses/); f.app.engine.busy=false;
   assert.throws(()=>f.app.resetTrial('invalid'),/Pilih masuk/);
-  const final=fixture({trial:false}); assert.throws(()=>final.app.resetTrial('in'),/hanya tersedia/);
-  assert.throws(()=>final.app.engine.resetTrial('in'),/hanya tersedia/);
+  const final=fixture({diagnostics:false}); assert.throws(()=>final.app.resetTrial('in'),/hanya tersedia/);
 });
 
 test('reset and clear restore in-memory state if persistence fails', async () => {
@@ -452,21 +449,52 @@ test('reset and clear restore in-memory state if persistence fails', async () =>
   assert.throws(()=>f.app.clearHistory(),/full/); assert.deepEqual(f.app.engine.history,history);
 });
 
-test('trial build always holds server sends regardless of feature selection, stale approvals or confirmation', () => {
-  for(const sendGate of [false,true]) {
-    const f=fixture(); let calls=0; f.app.features.sendGate=sendGate; f.app.approvals={'existing':true};
-    const service={syncAttendanceOffline:()=>{calls++;}};
-    assert.equal(f.app.syncGate([{id:'existing'}],service),false);
-    assert.deepEqual(f.app.approvals,{}); assert.equal(f.app.confirmSend(),false); assert.equal(calls,0);
-    assert.equal(f.app.syncGate([],service),false); assert.equal(f.app.diagnostics().serverSendHeld,true);
-    assert.equal(f.app.diagnostics().trialBuild,true);
-  }
-  const unbound=new Integration({root:{},document:{},storage:{getItem:()=>null,setItem:()=>{}},features:{trial:true}});
-  assert.equal(unbound.syncGate([{id:'manual'}],{}),false);
+test('queued records are held until Send is pressed with a connection', async () => {
+  const f = fixture(); f.app.features.sendGate = true;
+  const network = { isOnline: false, isOffline: true }; f.machine.networkService = network;
+  let records = [{ id: 'a' }, { id: 'b' }]; const sent = [];
+  let service;
+  service = { baseStorage: { getGreatdayStorage: async () => records },
+    syncAttendanceOffline: async batch => { if (f.app.syncGate(batch, service)) sent.push(batch.map(x => x.id)); } };
+  await service.syncAttendanceOffline(records);
+  assert.equal(await f.app.confirmSend(), false); assert.deepEqual(sent, []);
+  network.isOnline = true; network.isOffline = false;
+  await service.syncAttendanceOffline(records); assert.deepEqual(sent, []); // reconnecting alone sends nothing
+  records = [{ id: 'b' }]; // a record deleted after it was held is not sent
+  assert.equal(await f.app.confirmSend(), true); assert.deepEqual(sent, [['b']]);
+  await service.syncAttendanceOffline(records); assert.deepEqual(sent, [['b']]);
+  assert.equal(f.app.syncGate(undefined, service), false);
 });
 
-test('final mode reserves one slot per date even after editing the time or loading time-keyed trials', async () => {
-  const f=fixture({trial:false}); await f.app.poll(); f.activatePreview(); await f.app.poll();
+test('online attendance with extra company steps is left to GreatDay', async () => {
+  const f = fixture(); f.machine.networkService = { isOnline: true, isOffline: false };
+  f.machine.auth.companySetting.wlc = true;
+  await f.app.poll(); assert.equal(f.calls(), 0);
+  assert.equal(f.app.engine.ledger['2026-11-06:in'].status, 'needs-user');
+});
+
+test('holiday and leave dates get no attendance and no reminder', async () => {
+  const skip = { ...config, skipDates: ['2026-11-06'] };
+  assert.equal(Core.due(skip, NOW, {}).length, 0);
+  assert.ok(Core.notificationPlan(skip, NOW).every(n => Core.wall(n.at, Core.ZONE).date !== '2026-11-06'));
+  for (const bad of [['2026-02-30'], ['besok'], '2026-11-06']) assert.throws(() => Core.validate({ ...config, skipDates: bad }));
+  const f = fixture(); await f.app.setSkipDate('2026-11-06', true); await f.app.poll();
+  assert.equal(f.calls(), 0); assert.equal(f.app.scheduleState()[0].state, 'skipped-date');
+  await assert.rejects(f.app.setSkipDate('2026-11-05', true), /hari ini/);
+  await f.app.setSkipDate('2026-11-06', false); await f.app.poll(); assert.equal(f.calls(), 1);
+});
+
+test('visiting the offline menu does not replace the recorder that handles both modes', () => {
+  const f = fixture();
+  const nav = { deviceService: { isNative: true }, responsiveService: { getIsMobile: () => true }, push: async () => {} };
+  f.machine.recordAttendance = async () => null;
+  f.app.attachMachine(f.machine); f.app.attachNavigation(nav);
+  const recorder = f.app.controller;
+  f.app.attachOffline(f.controller); assert.equal(f.app.controller, recorder);
+});
+
+test('one slot per date survives editing the time or loading time-keyed trials', async () => {
+  const f=fixture(); await f.app.poll(); f.activatePreview(); await f.app.poll();
   assert.ok(f.app.engine.ledger['2026-11-06:in']);
   await f.app.configure({...config,inTime:'08:05'}); f.setNow(NOW+5*60000); await f.app.poll();
   assert.equal(f.calls(),1); assert.equal(f.app.scheduleState()[0].state,'already-attempted');

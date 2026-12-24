@@ -6,7 +6,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
   const ZONE = 'Asia/Makassar';
-  const DEFAULT = { enabled: false, zone: ZONE, days: [1, 2, 3, 4, 5], inTime: '07:30', outTime: '19:30' };
+  const DEFAULT = { enabled: false, zone: ZONE, days: [1, 2, 3, 4, 5], inTime: '07:30', outTime: '19:30', skipDates: [] };
   const CATCH_UP_MS = 15 * 60000;
   const HISTORY_LIMIT = 50;
   function validate(input) {
@@ -14,7 +14,12 @@
     const validTime = t => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
     if (!validTime(input.inTime) || !validTime(input.outTime) || input.inTime === input.outTime) throw Error('Pilih dua waktu yang berbeda');
     if (!Array.isArray(input.days) || !input.days.length || input.days.some(d => !Number.isInteger(d) || d < 1 || d > 7)) throw Error('Pilih hari kerja');
-    return { enabled: input.enabled, zone: ZONE, days: [...new Set(input.days)].sort(), inTime: input.inTime, outTime: input.outTime };
+    const skipDates = input.skipDates === undefined ? [] : input.skipDates;
+    const validDate = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+      !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d);
+    if (!Array.isArray(skipDates) || skipDates.length > 100 || !skipDates.every(validDate)) throw Error('Tanggal libur tidak valid');
+    return { enabled: input.enabled, zone: ZONE, days: [...new Set(input.days)].sort(), inTime: input.inTime, outTime: input.outTime,
+      skipDates: [...new Set(skipDates)].sort() };
   }
   function wall(now, zone) {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
@@ -49,7 +54,8 @@
     return legacy && (!legacy.scheduled || legacy.scheduled === job.scheduled) ? legacy : null;
   }
   function due(config, now, ledger, trial = false) {
-    if (!config.enabled || !config.days.includes(wall(now, ZONE).day)) return [];
+    const today = wall(now, ZONE);
+    if (!config.enabled || !config.days.includes(today.day) || config.skipDates?.includes(today.date)) return [];
     return slots(config, now, trial).filter(job => now >= job.scheduledAt && now - job.scheduledAt <= CATCH_UP_MS)
       .filter(job => !reservation(ledger, job, trial));
   }
@@ -59,7 +65,7 @@
     const w = wall(now, ZONE), result = [];
     for (let day = 0; day < 14; day++) {
       const d = new Date(`${w.date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + day);
-      if (!config.days.includes(d.getUTCDay() || 7)) continue;
+      if (!config.days.includes(d.getUTCDay() || 7) || config.skipDates?.includes(d.toISOString().slice(0, 10))) continue;
       for (const slot of ['in', 'out']) {
         const [h, m] = config[slot + 'Time'].split(':').map(Number);
         const at = d.getTime() + (h - 8) * 3600000 + m * 60000;
@@ -92,7 +98,6 @@
       try { this.persist(); } catch (error) { this.history = history; throw error; }
     }
     resetTrial(slot) {
-      if (!this.trial) throw Error('Reset percobaan hanya tersedia pada build uji.');
       if (slot !== 'in' && slot !== 'out') throw Error('Pilih masuk atau pulang.');
       if (this.busy) throw Error('Tunggu proses absensi selesai.');
       const date = wall(this.now(), ZONE).date, prefix = `${date}:${slot}`;

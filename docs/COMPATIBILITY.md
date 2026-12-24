@@ -1,6 +1,6 @@
 # Audit kompatibilitas
 
-**Tahap aktif 0.9.0-trial.1:** extension native, komponen manifest privat, dan perbaikan izin exact alarm Android 14+. Target APK/fingerprint tetap sama; hook GreatDay masih `NOT_IMPLEMENTED`. Lihat [panduan native](NATIVE-TRIAL.md). Bukti perangkat trial.5 tidak menjadi bukti perilaku tahap native.
+Versi 0.10.0 tidak memodifikasi DEX aplikasi. Perubahan manifest hanya menghapus batas API 33 pada izin exact alarm. Bagian di bawah yang menyebut build uji adalah riwayat.
 
 Target adalah APK yang disediakan pemilik proyek, package `com.greatday.app`, manifest versionName `1.79.1`, versionCode `22725`. SHA-256 APK sumber:
 

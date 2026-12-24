@@ -31,6 +31,8 @@
   }
   const PREFERENCES = PREFIX + 'preferences';
   const PREVIEW_ROUTE = '/hr/attendance/attendance-record-time/time-attendance-preview';
+  // The route GreatDay itself opens for an online attendance on a phone.
+  const ONLINE_ROUTE = PREVIEW_ROUTE + '-v2';
   const NOTIFICATION_BASE = 1734100000;
   class Integration {
     constructor(env = {}) {
@@ -41,11 +43,10 @@
       this.active = null; this.preview = null; this.starting = false;
       this.observed = new WeakSet(); this.notice = ''; this.notificationRevision = 0;
       this.render = () => {};
-      this.features = { scheduler: true, reminders: true, sendGate: false, diagnostics: false, trial: false, ...(this.root.DikaFeatures || {}), ...(env.features || {}) };
-      this.trial = this.features.trial === true;
+      this.features = { scheduler: true, reminders: true, sendGate: false, diagnostics: false, ...(this.root.DikaFeatures || {}), ...(env.features || {}) };
       this.queueIds = null; this.queueCheckedAt = null; this.queueReading = false;
       this.notificationQueue = Promise.resolve();
-      this.draft = { ...Core.DEFAULT, days: [...Core.DEFAULT.days] };
+      this.draft = { ...Core.DEFAULT, days: [...Core.DEFAULT.days], skipDates: [] };
     // v0.3.0: send gate. Records stay queued until the user confirms.
     this.syncService = null; this.pending = null; this.approvals = {};
     this.approvalKey = null; this.onPending = () => {};
@@ -60,8 +61,8 @@
       return JSON.stringify([String(auth.id), String(auth.userId || auth.empId)]);
     }
     attachOffline(controller) {
-      this.controller = controller;
       this.machine = controller?.attendanceMachineService || this.machine;
+      this.controller = this.automaticController || controller;
       this.ensureAccount();
     }
     attachMachine(machine) {
@@ -82,10 +83,18 @@
         async recordAttendance(barcode) {
           const ticket = integration.ticketFor(controller);
           // Same flags and native-mobile navigation as the supplied APK's
-          // original offline action. No network state, checks or time is faked.
-          const params = await machine.recordAttendance({ isAttendanceBarcode: barcode, isOnline: false, isOnCall: false });
+          // original actions. No network state, checks or time is faked.
+          const online = integration.isOnline(machine);
+          const params = await machine.recordAttendance({ isAttendanceBarcode: barcode, isOnline: online, isOnCall: false });
           if (!params) { if (integration.active?.ticket === ticket) integration.stop('needs-user', 'Pencatatan dibatalkan.'); return; }
           if (!ticket || integration.active?.ticket !== ticket || integration.account() !== integration.active.identity) return;
+          if (online) {
+            // Online attendance is never queued here: GreatDay's own page sends it
+            // as soon as the user presses its attendance button.
+            integration.stop('online-preview', 'Halaman GreatDay terbuka. Tekan tombol absen untuk mengirim.');
+            Promise.resolve(nav.push(ONLINE_ROUTE, params)).catch(() => {});
+            return;
+          }
           params.attOn = 'offline';
           integration.captured(ticket, params);
           if (integration.active?.ticket === ticket) {
@@ -99,6 +108,13 @@
         }
       };
       this.automaticController = this.controller = controller;
+    }
+    isOnline(machine = this.machine) { return machine?.networkService?.isOnline === true; }
+    isOffline() { return this.machine?.networkService?.isOffline === true || this.root.navigator?.onLine === false; }
+    // Online attendance with extra company steps stays fully manual.
+    needsManualOnline(machine) {
+      const auth = machine?.auth;
+      return !!(auth?.companySetting?.wlc || auth?.companySetting?.covid19Zone || auth?.gdAuth?.menu?.survey);
     }
     requiresLocation(machine) {
       return !!this.active && this.active.controller.attendanceMachineService === machine && this.account() === this.active.identity;
@@ -130,70 +146,73 @@
       if (!this.engine.config.enabled) return 'Absen otomatis nonaktif.';
       const c = this.controller, machine = c?.attendanceMachineService;
       if (!c || typeof c.recordAttendance !== 'function') return 'Menunggu layanan absensi.';
-      if (machine?.auth?.companySetting?.offlineMode !== true) return 'Menunggu izin mode offline GreatDay.';
-      // Location-only automation follows the real company setting; never switches it off.
-      let settings;
-      try { settings = machine.getAttendanceSetting?.(); }
-      catch (_) { return 'Menunggu pengaturan GreatDay.'; }
-      if (!settings || settings.takePhoto !== false) return 'Otomatisasi lokasi memerlukan pengaturan GreatDay tanpa foto.';
-      if (this.doc.visibilityState !== 'visible' && !this.backgroundRunner?.ownsWake()) return 'Menunggu aplikasi dibuka.';
+      if (!this.isOnline(machine)) {
+        if (machine?.auth?.companySetting?.offlineMode !== true) return 'Menunggu izin mode offline GreatDay.';
+        // Location-only automation follows the real company setting; never switches it off.
+        let settings;
+        try { settings = machine.getAttendanceSetting?.(); }
+        catch (_) { return 'Menunggu pengaturan GreatDay.'; }
+        if (!settings || settings.takePhoto !== false) return 'Otomatisasi lokasi memerlukan pengaturan GreatDay tanpa foto.';
+      }
+      if (this.doc.visibilityState !== 'visible') return 'Menunggu aplikasi dibuka.';
       if (this.active || this.visible('ion-alert,ion-loading') || this.visible('app-time-attendance-preview')) return 'Menunggu proses GreatDay selesai.';
       return '';
-    }
-    saveApprovals() {
-      try { this.storage.setItem(this.approvalKey, JSON.stringify(this.approvals)); }
-      catch (_) { /* approvals are best effort; a failure only re-prompts. */ }
     }
     // Called from the patched entry of attendanceSyncService.syncAttendanceOffline(w).
     // Returns false to hold the queue until confirmSend() approves exactly these ids.
     syncGate(records, service) {
       if (service && typeof service.syncAttendanceOffline === 'function') this.syncService = service;
       this.ensureAccount();
-      if (this.trial) {
-        // A test APK never dispatches records, even if an older install left
-        // approvals behind or the optional send gate was not selected.
-        this.approvals = {};
-        if (this.approvalKey) this.saveApprovals();
-        if (this.identity && Array.isArray(records) && records.length) {
-          const ids = records.map(r_id).filter(Boolean);
-          this.pending = { ids, records: [], requestedAt: this.now() };
-          this.render();
-        }
-        return false;
-      }
       if (!this.features.sendGate) return true;
-      if (!this.identity) return false;
-      if (!Array.isArray(records) || !records.length) return true;
-      const ids = records.map(item => item && r_id(item)).filter(Boolean);
-      if (!ids.length) return false;
-      if (!this.approvalKey) this.ensureAccount();
-      const approved = this.approvals || {};
-      const remaining = ids.filter(id => approved[id] !== true);
-      if (!remaining.length) { for (const id of ids) delete approved[id]; this.saveApprovals(); return true; }
+      if (!Array.isArray(records)) return false;
+      if (!records.length) return true;
+      const ids = records.map(r_id).filter(Boolean);
+      if (!this.identity || !ids.length) return false;
+      const remaining = ids.filter(id => this.approvals[id] !== true);
+      if (!remaining.length) { for (const id of ids) delete this.approvals[id]; return true; }
       const same = this.pending && this.pending.ids.length === remaining.length &&
         this.pending.ids.every((id, i) => id === remaining[i]);
       if (!same) {
-        this.pending = { ids: remaining, records: records.filter(item => remaining.includes(item && r_id(item))),
-          requestedAt: this.now() };
+        this.pending = { ids: remaining, requestedAt: this.now() };
         this.render();
         try { this.onPending(this.pending); } catch (_) { /* UI is optional. */ }
       }
       return false;
     }
-    confirmSend() {
-      if (this.trial) { this.notice = 'Build uji menahan seluruh pengiriman ke server.'; this.render(); return false; }
-      const pending = this.pending, service = this.syncService;
-      if (!pending || !service || typeof service.syncAttendanceOffline !== 'function') return false;
-      for (const id of pending.ids) this.approvals[id] = true;
-      this.saveApprovals();
-      const records = pending.records.slice();
-      this.pending = null; this.render();
+    // Only an explicit press of the Send button reaches this method.
+    async confirmSend() {
+      const service = this.syncService, identity = this.identity;
+      if (!identity || !service?.syncAttendanceOffline || !service.baseStorage?.getGreatdayStorage) {
+        this.notice = 'Layanan pengiriman GreatDay belum siap.'; this.render(); return false;
+      }
+      if (this.isOffline()) { this.notice = 'Belum ada koneksi. Catatan tetap ditahan.'; this.render(); return false; }
+      if (service.isSync) { this.notice = 'Pengiriman sebelumnya masih berjalan.'; this.render(); return false; }
+      // Read the queue now, so records deleted since they were held are not sent.
+      const records = ((await service.baseStorage.getGreatdayStorage(9)) || []).filter(r_id);
+      if (identity !== this.identity || !records.length) return false;
+      this.approvals = Object.fromEntries(records.map(item => [r_id(item), true]));
+      this.pending = null; this.notice = 'Pengiriman dimulai. Periksa daftar offline GreatDay.'; this.render();
       // The host removes delivered records from the queue itself; we never edit it.
-      Promise.resolve(service.syncAttendanceOffline(records)).catch(() => {});
+      // Approvals live only for this call: nothing is ever re-sent on its own.
+      try { await service.syncAttendanceOffline(records); }
+      catch (_) { this.notice = 'Pengiriman gagal. Catatan tetap tersimpan; tekan Kirim lagi.'; this.render(); return false; }
+      finally { this.approvals = {}; }
       return true;
     }
-    deferSend() { this.pending = null; this.render(); }
-    get pendingCount() { return this.pending ? this.pending.ids.length : 0; }
+    get pendingCount() {
+      if (!this.features.sendGate) return 0;
+      return this.queueIds !== null ? this.queueIds.length : this.pending ? this.pending.ids.length : 0;
+    }
+    // Skip a holiday or leave day: no reminder and no automatic attendance.
+    async setSkipDate(date, skip) {
+      const current = this.settings(), today = Core.wall(this.now(), Core.ZONE).date;
+      const dates = (current.skipDates || []).filter(d => d !== date && d >= today);
+      if (skip) {
+        if (!date || date < today) throw Error('Pilih hari ini atau tanggal sesudahnya.');
+        dates.push(date);
+      }
+      await this.configure({ ...current, skipDates: dates });
+    }
     clearHistory() {
       if (!this.engine || this.active || this.engine.busy) throw Error('Tunggu proses absensi selesai dan akun siap.');
       this.engine.clearHistory();
@@ -201,18 +220,19 @@
       this.render();
     }
     resetTrial(slot) {
-      if (!this.trial) throw Error('Reset percobaan hanya tersedia pada build uji.');
+      if (!this.features.diagnostics) throw Error('Reset percobaan hanya tersedia bila Diagnostik dipilih.');
       if (!this.engine || !this.identity || this.active || this.engine.busy) throw Error('Tunggu proses absensi selesai dan akun siap.');
       const count = this.engine.resetTrial(slot);
-      this.backgroundRunner?.configureSchedule(true).catch(() => {});
       this.notice = 'Percobaan direset. Catatan offline GreatDay tetap disimpan.';
       this.render(); return count;
     }
     scheduleState() {
       const config = this.settings(), now = this.now();
-      return Core.slots(config, now, this.trial).map(job => {
-        const entry = Core.reservation(this.engine?.ledger || {}, job, this.trial);
-        let state = !config.enabled ? 'disabled' : !config.days.includes(Core.wall(now, Core.ZONE).day) ? 'off-day' :
+      return Core.slots(config, now).map(job => {
+        const entry = Core.reservation(this.engine?.ledger || {}, job);
+        const today = Core.wall(now, Core.ZONE);
+        let state = !config.enabled ? 'disabled' : !config.days.includes(today.day) ? 'off-day' :
+          config.skipDates?.includes(today.date) ? 'skipped-date' :
           !this.features.scheduler ? 'reminder' :
           now < job.scheduledAt ? 'scheduled' : now - job.scheduledAt > Core.CATCH_UP_MS ? 'missed' : 'waiting';
         if (entry) state = entry.status;
@@ -222,7 +242,7 @@
           state = this.queueIds === null || !entry.recordId ? 'saved-unchecked' :
             this.queueIds.includes(String(entry.recordId)) ? 'queued' : 'queue-missing';
         }
-        if (!this.trial && entry?.scheduled && entry.scheduled !== job.scheduled) state = 'already-attempted';
+        if (entry?.scheduled && entry.scheduled !== job.scheduled) state = 'already-attempted';
         return { key: job.key, slot: job.slot, scheduled: job.scheduled, state,
           attemptKey: entry?.key || null, attemptScheduled: entry?.scheduled || null, recordId: entry?.recordId || null };
       });
@@ -232,15 +252,13 @@
     diagnostics() {
       return {
         zone: Core.ZONE,
-        trialBuild: this.trial,
-        serverSendHeld: this.trial,
+        sendGate: this.features.sendGate === true,
         historyLimit: Core.HISTORY_LIMIT,
         schedule: this.engine ? { ...this.engine.config } : { ...this.draft },
         accountKnown: !!this.identity,
         engineReady: !!this.engine,
         controllerReady: !!this.controller,
         readiness: this.readiness(),
-        background: this.backgroundRunner?.diagnostics() || null,
         scheduleState: this.scheduleState(),
         queueIds: this.queueIds === null ? null : [...this.queueIds],
         queueCheckedAt: this.queueCheckedAt,
@@ -258,21 +276,16 @@
       if (identity === this.identity) return;
       if (this.active) this.stop('needs-user', 'Akun berubah; periksa catatan GreatDay.');
       this.identity = identity; this.engine = null; this.preview = null;
-      this.pending = null; this.approvals = {}; this.approvalKey = null;
+      this.pending = null; this.approvals = {};
       this.queueIds = null; this.queueCheckedAt = null;
       this.refreshNotifications(false).catch(() => {});
       if (!identity) { this.render(); return; }
       const key = PREFIX + encodeURIComponent(identity);
-      this.approvalKey = PREFIX + 'sync.' + encodeURIComponent(identity);
-      try {
-        const savedApprovals = JSON.parse(this.storage.getItem(this.approvalKey) || '{}');
-        this.approvals = savedApprovals && typeof savedApprovals === 'object' ? savedApprovals : {};
-      } catch (_) { this.approvals = {}; }
       try {
         this.engine = new Core.Engine({
           load: () => JSON.parse(this.storage.getItem(key) || 'null') || { config: { ...this.draft, enabled: false } },
           save: value => this.storage.setItem(key, JSON.stringify(value)),
-          now: this.now, run: job => this.start(job), ready: () => !this.readiness(), changed: () => this.render(), trial: this.trial
+          now: this.now, run: job => this.start(job), ready: () => !this.readiness(), changed: () => this.render()
         });
         // Validate that local state is writable BEFORE permitting any recording.
         this.engine.persist(); this.notice = '';
@@ -338,9 +351,13 @@
         this.engine?.event(job.key, 'needs-user', 'Aplikasi tidak aktif. Buka GreatDay dan periksa absensi.'); return;
       }
       const c = this.controller, machine = c?.attendanceMachineService;
+      const online = this.isOnline(machine);
       if (!c || this.account(c) !== this.identity || typeof c.recordAttendance !== 'function' ||
-          machine?.auth?.companySetting?.offlineMode !== true) {
-        this.engine.event(job.key, 'needs-user', 'Alur offline belum siap atau belum diizinkan pengaturan perusahaan.'); return;
+          (!online && machine?.auth?.companySetting?.offlineMode !== true)) {
+        this.engine.event(job.key, 'needs-user', 'Alur absensi belum siap atau belum diizinkan pengaturan perusahaan.'); return;
+      }
+      if (online && this.needsManualOnline(machine)) {
+        this.engine.event(job.key, 'needs-user', 'Perusahaan mewajibkan langkah tambahan. Catat lewat tombol absen GreatDay.'); return;
       }
       if (this.active || this.visible('ion-alert,ion-loading') || this.visible('app-time-attendance-preview')) {
         this.engine.event(job.key, 'needs-user', 'Ada proses lain yang sedang berjalan. Periksa absensi secara manual.'); return;
@@ -348,7 +365,7 @@
       this.active = { ticket: `${job.key}:${this.now()}`, job, controller: c, identity: this.identity,
         expires: this.now() + 90000, recordId: null, attempted: false };
       this.preview = null;
-      this.engine.event(job.key, 'running', 'Mengambil lokasi melalui alur offline GreatDay.');
+      this.engine.event(job.key, 'running', 'Mengambil lokasi melalui alur GreatDay.');
       this.starting = true;
       let result;
       try { result = c.recordAttendance(false); } finally { this.starting = false; }
@@ -388,15 +405,9 @@
       try {
         this.connectRecorder();
         this.ensureAccount();
-        if (this.features.nativeTrial) {
-          await this.nativeController?.poll();
-          await this.refreshQueue(); this.render(); return;
-        }
         if (!this.engine) return;
-        this.backgroundRunner?.configureSchedule().catch(() => {});
         await this.refreshQueue();
-        if (this.doc.visibilityState === 'visible' || this.backgroundRunner?.ownsWake()) await this.engine.tick();
-        else await this.backgroundRunner?.pollHidden();
+        if (this.doc.visibilityState === 'visible') await this.engine.tick();
         await this.advance();
         this.render();
       } catch (_) {
@@ -422,14 +433,14 @@
       if (revision !== this.notificationRevision) return;
       const ours = (pending.notifications || []).filter(n => n.id >= NOTIFICATION_BASE && n.id < NOTIFICATION_BASE + 28);
       if (ours.length) await this.native('cancel', { notifications: ours.map(n => ({ id: n.id })) });
-      if (revision !== this.notificationRevision || this.features.nativeTrial || !this.features.reminders || !this.engine?.config.enabled) return;
+      if (revision !== this.notificationRevision || !this.features.reminders || !this.engine?.config.enabled) return;
       const permission = await this.native(requestPermission ? 'requestPermissions' : 'checkPermissions');
       if (revision !== this.notificationRevision) return;
       if (permission.display !== 'granted') { this.notice = 'Notifikasi belum diizinkan. Jadwal latar belakang tidak akan mengingatkan Anda.'; this.render(); return; }
       const plan = Core.notificationPlan(this.engine.config, this.now());
       const notifications = plan.map((item, i) => ({ id: NOTIFICATION_BASE + i,
         title: `Absen ${item.slot === 'in' ? 'masuk' : 'pulang'}`,
-        body: 'Buka GreatDay untuk mencatat kehadiran.',
+        body: 'Ketuk untuk mencatat kehadiran.',
         schedule: { at: new Date(item.at), allowWhileIdle: true }, extra: { dikaOffline: true } }));
       if (notifications.length) await this.native('schedule', { notifications });
       // A newer disable/account switch may have happened during native work.
@@ -449,7 +460,6 @@
       this.storage.setItem(PREFERENCES, JSON.stringify(this.draft));
       if (!this.engine) { this.notice = 'Jadwal tersimpan. Login untuk mengaktifkan.'; this.render(); return; }
       this.engine.configure(valid);
-      this.backgroundRunner?.configureSchedule(true).catch(() => {});
       this.notice = 'Jadwal tersimpan.'; this.render();
       // Native permission prompts must never hold the Save button hostage.
       this.refreshNotifications(true).catch(() => {
