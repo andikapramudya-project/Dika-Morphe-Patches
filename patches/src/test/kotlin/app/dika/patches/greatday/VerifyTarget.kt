@@ -26,5 +26,5 @@ fun main(args: Array<String>) = runBlocking {
         check("if(!globalThis.DikaOffline||globalThis.DikaOffline.syncGate(w,H)===false)return;" in text("assets/public/61543.79fad183692bc090.js"))
         check(zip.entries().asSequence().any { it.name.matches(Regex("classes[0-9]*\\.dex")) })
     }
-    println("PASS actual APK patch application, assets and offline send gate")
+    println("PASS actual APK patch application, native merge, assets and offline send gate")
 }

@@ -50,6 +50,18 @@
     // v0.3.0: send gate. Records stay queued until the user confirms.
     this.syncService = null; this.pending = null; this.approvals = {};
     this.approvalKey = null; this.onPending = () => {};
+      // Background schedule (native alarm and location service). Absent in a
+      // plain browser, where the web reminders below keep working.
+      this.nativePort = null; this.nativeStatus = null; this.nativeRequests = new Map();
+      this.nativeSequence = 0; this.nativeSyncedAt = null; this.nativeBusy = false;
+      this.failedImports = new Set();
+      this.root.addEventListener?.('message', event => {
+        if (event.data !== 'dika-native-attendance-v1' || !event.ports?.[0]) return;
+        // Android hands the port to the top-level local page only; frames are refused.
+        if (event.source != null && event.source !== this.root) return;
+        if (!/^https?:\/\/localhost$/.test(this.root.location?.origin || '')) return;
+        this.connectNative(event.ports[0]);
+      });
       try {
         const saved = JSON.parse(this.storage.getItem(PREFERENCES) || 'null');
         if (saved) this.draft = Core.validate(saved);
@@ -120,6 +132,107 @@
       return !!this.active && this.active.controller.attendanceMachineService === machine && this.account() === this.active.identity;
     }
     attachSync(service) { this.syncService = service; }
+    connectNative(port) {
+      this.nativePort?.close?.();
+      this.nativePort = port; this.nativeSyncedAt = null;
+      port.onmessage = event => {
+        let data;
+        try { data = JSON.parse(event.data); } catch (_) { return; }
+        if (data.event === 'ping') { port.postMessage(JSON.stringify({ method: 'pong' })); return; }
+        const request = this.nativeRequests.get(data.id);
+        if (!request) return;
+        this.nativeRequests.delete(data.id); clearTimeout(request.timer);
+        if (data.error) request.reject(Error(data.error)); else request.resolve(data.result);
+      };
+      port.start?.();
+      // Native now owns the notifications; drop the web ones.
+      this.refreshNotifications(false).catch(() => {});
+      this.syncNative(true).catch(() => {});
+    }
+    nativeCall(method, data = {}) {
+      const port = this.nativePort;
+      if (!port) return Promise.reject(Error('Jadwal latar belakang belum siap.'));
+      const id = ++this.nativeSequence;
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { this.nativeRequests.delete(id); reject(Error('Jadwal latar belakang tidak menjawab.')); }, 5000);
+        this.nativeRequests.set(id, { resolve, reject, timer });
+        port.postMessage(JSON.stringify({ id, method, ...data }));
+      });
+    }
+    nativeConfig() {
+      if (!this.engine || !this.identity) return undefined;
+      const c = this.engine.config;
+      return { enabled: c.enabled && (this.features.scheduler || this.features.reminders), record: this.features.scheduler,
+        inTime: c.inTime, outTime: c.outTime, days: c.days, skipDates: c.skipDates, account: this.identity };
+    }
+    async syncNative(force = false) {
+      if (!this.nativePort || this.nativeBusy) return;
+      if (!force && this.nativeSyncedAt !== null && this.now() - this.nativeSyncedAt < 5000) return;
+      this.nativeBusy = true; this.nativeSyncedAt = this.now();
+      try {
+        this.nativeStatus = await this.nativeCall('sync', { config: this.nativeConfig() });
+        await this.importCaptures();
+        this.render();
+      } finally { this.nativeBusy = false; }
+    }
+    requestPermissions() { return this.nativeCall('permissions').then(status => { this.nativeStatus = status; this.render(); }); }
+    // Captures of this account that are not in GreatDay's queue yet.
+    captures() { return (this.nativeStatus?.captures || []).filter(c => c.account === this.identity); }
+    // Offline slots belong to the background service first; the open app only
+    // records when that did not produce anything.
+    awaitingNative(job) {
+      if (!this.nativePort || !job) return false;
+      if (this.captures().some(c => `${c.date}:${c.slot}` === job.key)) return true;
+      return !this.isOnline(this.controller?.attendanceMachineService) && this.now() - job.scheduledAt < 150000;
+    }
+    // Puts a background capture into GreatDay's own offline queue, with the
+    // record built by GreatDay and the time and place measured at that moment.
+    async importCaptures() {
+      const captures = this.captures(), machine = this.machine, service = this.syncService, engine = this.engine;
+      if (!captures.length || !engine || this.active || engine.busy || this.doc.visibilityState !== 'visible') return;
+      if (typeof machine?.collectResponseData !== 'function' || typeof service?.saveAttendanceToStorage !== 'function' ||
+          !service.baseStorage?.getGreatdayStorage || this.visible('ion-alert,ion-loading,app-time-attendance-preview')) return;
+      if (machine.auth?.companySetting?.offlineMode !== true) return;
+      const identity = this.identity;
+      engine.busy = true;
+      try {
+        for (const capture of captures) {
+          if (this.failedImports.has(capture.id)) continue;
+          const key = `${capture.date}:${capture.slot}`;
+          try {
+            const queue = (await service.baseStorage.getGreatdayStorage(9)) || [];
+            if (identity !== this.identity) return;
+            const entry = engine.ledger[key];
+            if (queue.some(x => x?.id === capture.id) || entry?.status === 'stored-offline' || entry?.status === 'online-preview') {
+              await this.acknowledge(capture.id); continue;
+            }
+            const settings = machine.getAttendanceSetting?.();
+            if (!settings || settings.takePhoto !== false) return;
+            engine.ledger[key] = { key, slot: capture.slot, date: capture.date, scheduled: capture.scheduled, status: 'running' };
+            engine.persist();
+            machine.resetDataRecord();
+            machine.dataRecord.geolocation = { latitude: capture.latitude, longitude: capture.longitude, accuracy: capture.accuracy, address: '' };
+            const record = await machine.collectResponseData({ isOnCall: false });
+            if (identity !== this.identity || !record?.geolocation || record.geolocation.latitude !== capture.latitude) throw Error('Invalid record');
+            Object.assign(record, { id: capture.id, datetime: new Date(capture.time).toISOString(), attOn: 'offline' });
+            const saved = await service.saveAttendanceToStorage(record);
+            if (!Array.isArray(saved) || !saved.some(x => x?.id === capture.id)) throw Error('Not saved');
+            engine.ledger[key].recordId = capture.id;
+            engine.event(key, 'stored-offline', 'Rekaman latar belakang dimasukkan ke antrean GreatDay.');
+            this.queueIds = saved.map(r_id).filter(Boolean); this.queueCheckedAt = this.now();
+            await this.acknowledge(capture.id);
+            // The same signal GreatDay's offline save uses to refresh its attendance board.
+            try { service.responseFailed$?.next(record); } catch (_) { /* Refresh is optional. */ }
+          } catch (_) {
+            this.failedImports.add(capture.id);
+            engine.event(key, 'needs-user', 'Rekaman belum masuk antrean. Masih tersimpan di HP; buka ulang GreatDay.');
+          }
+        }
+      } finally { engine.busy = false; }
+    }
+    async acknowledge(id) {
+      this.nativeStatus = await this.nativeCall('ack', { ids: [id] });
+    }
     async refreshQueue(force = false) {
       const identity = this.identity, service = this.syncService;
       if (!identity || !service?.baseStorage?.getGreatdayStorage || this.queueReading) return;
@@ -243,6 +356,7 @@
             this.queueIds.includes(String(entry.recordId)) ? 'queued' : 'queue-missing';
         }
         if (entry?.scheduled && entry.scheduled !== job.scheduled) state = 'already-attempted';
+        if (this.captures().some(c => `${c.date}:${c.slot}` === job.key)) state = 'captured';
         return { key: job.key, slot: job.slot, scheduled: job.scheduled, state,
           attemptKey: entry?.key || null, attemptScheduled: entry?.scheduled || null, recordId: entry?.recordId || null };
       });
@@ -285,7 +399,7 @@
         this.engine = new Core.Engine({
           load: () => JSON.parse(this.storage.getItem(key) || 'null') || { config: { ...this.draft, enabled: false } },
           save: value => this.storage.setItem(key, JSON.stringify(value)),
-          now: this.now, run: job => this.start(job), ready: () => !this.readiness(), changed: () => this.render()
+          now: this.now, run: job => this.start(job), ready: job => !this.readiness() && !this.awaitingNative(job), changed: () => this.render()
         });
         // Validate that local state is writable BEFORE permitting any recording.
         this.engine.persist(); this.notice = '';
@@ -407,6 +521,8 @@
         this.ensureAccount();
         if (!this.engine) return;
         await this.refreshQueue();
+        // A failing background bridge must not stop the in-app schedule.
+        await this.syncNative().catch(() => {});
         if (this.doc.visibilityState === 'visible') await this.engine.tick();
         await this.advance();
         this.render();
@@ -433,7 +549,7 @@
       if (revision !== this.notificationRevision) return;
       const ours = (pending.notifications || []).filter(n => n.id >= NOTIFICATION_BASE && n.id < NOTIFICATION_BASE + 28);
       if (ours.length) await this.native('cancel', { notifications: ours.map(n => ({ id: n.id })) });
-      if (revision !== this.notificationRevision || !this.features.reminders || !this.engine?.config.enabled) return;
+      if (revision !== this.notificationRevision || this.nativePort || !this.features.reminders || !this.engine?.config.enabled) return;
       const permission = await this.native(requestPermission ? 'requestPermissions' : 'checkPermissions');
       if (revision !== this.notificationRevision) return;
       if (permission.display !== 'granted') { this.notice = 'Notifikasi belum diizinkan. Jadwal latar belakang tidak akan mengingatkan Anda.'; this.render(); return; }
@@ -461,6 +577,7 @@
       if (!this.engine) { this.notice = 'Jadwal tersimpan. Login untuk mengaktifkan.'; this.render(); return; }
       this.engine.configure(valid);
       this.notice = 'Jadwal tersimpan.'; this.render();
+      this.syncNative(true).catch(() => {});
       // Native permission prompts must never hold the Save button hostage.
       this.refreshNotifications(true).catch(() => {
         this.notice = 'Jadwal tersimpan. Izin pengingat belum tersedia.'; this.render();

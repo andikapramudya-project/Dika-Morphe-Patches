@@ -3,7 +3,7 @@
 <p align="center">Kumpulan patch berbasis Morphe untuk GreatDay 8.</p>
 
 <p align="center">
-  <img alt="Versi" src="https://img.shields.io/badge/versi-0.10.0-d97706?style=flat-square" />
+  <img alt="Versi" src="https://img.shields.io/badge/versi-0.11.0-d97706?style=flat-square" />
   <img alt="Status" src="https://img.shields.io/badge/status-eksperimental-d97706?style=flat-square" />
   <img alt="Target" src="https://img.shields.io/badge/target-GreatDay%201.79.1-555?style=flat-square" />
   <img alt="Lisensi" src="https://img.shields.io/badge/lisensi-GPL--3.0-2563eb?style=flat-square" />
@@ -21,14 +21,15 @@
 
 ## Ringkasan
 
-Repositori ini memuat kode patch [Morphe](https://github.com/MorpheApp/morphe-patches-template) untuk aplikasi GreatDay 8 (`com.greatday.app`), versi **0.10.0**.
+Repositori ini memuat kode patch [Morphe](https://github.com/MorpheApp/morphe-patches-template) untuk aplikasi GreatDay 8 (`com.greatday.app`), versi **0.11.0**.
 
 ## Cara kerja
 
 - Panel **Jadwal absen** ada di dalam menu profil GreatDay.
-- Pengingat muncul sesuai jadwal WITA. Saat GreatDay dibuka (atau pengingat diketuk) dalam 15 menit sejak jadwal, pencatatan dimulai lewat fungsi asli GreatDay.
-- **Online:** halaman absen GreatDay dibuka; pengguna menekan tombol absen dan kehadiran langsung terkirim.
-- **Tanpa koneksi:** lokasi dicatat ke antrean offline GreatDay. Seluruh antrean ditahan sampai tombol **Kirim sekarang** ditekan, juga setelah koneksi kembali.
+- Pada jam jadwal (WITA), alarm Android bekerja walau GreatDay tertutup.
+- **Ada koneksi:** hanya notifikasi. Ketuk, lalu tekan tombol absen di halaman GreatDay.
+- **Tanpa koneksi:** lokasi dan jam asli direkam di latar belakang. Saat GreatDay dibuka, rekaman dimasukkan ke antrean offline GreatDay lewat fungsi aplikasi itu sendiri.
+- Seluruh antrean ditahan sampai tombol **Kirim sekarang** ditekan, juga setelah koneksi kembali.
 - Tanggal libur atau cuti dapat dilewati.
 - Tidak ada pemalsuan lokasi, waktu, atau status jaringan.
 
@@ -37,8 +38,8 @@ Repositori ini memuat kode patch [Morphe](https://github.com/MorpheApp/morphe-pa
 | Aspek | Keterangan |
 | --- | --- |
 | Target | APK GreatDay 8 versi 1.79.1 (22725), dicocokkan lewat enam fingerprint |
-| Pengujian | Tes Node, tes browser dengan layanan tiruan, penerapan patch ke APK acuan |
-| Belum diuji | Perangkat nyata dan server GreatDay untuk versi 0.10.0 |
+| Pengujian | Tes Node, tes browser, penerapan patch ke APK acuan, alarm dan perekaman lokasi di emulator Android 16 |
+| Belum diuji | Perangkat nyata, pemasukan ke antrean dengan akun GreatDay, dan server GreatDay untuk versi 0.11.0 |
 
 **Perhatian:** patch ini menjawab `OK` pada pemeriksaan tanda tangan `AntiTampering.verify`, karena APK hasil patch ditandatangani ulang dan aplikasi akan berhenti tanpa itu. Pemeriksaan lain tidak diubah.
 
@@ -46,6 +47,7 @@ Repositori ini memuat kode patch [Morphe](https://github.com/MorpheApp/morphe-pa
 
 ```text
 patches/          Patch Morphe (Kotlin) dan resource JavaScript
+native-runtime/   Alarm, notifikasi, dan perekaman lokasi (Java)
 tests/            Pengujian JavaScript dan browser
 scripts/          Pemeriksaan APK target
 docs/             Kompatibilitas, pengembangan, uji perangkat
@@ -68,7 +70,7 @@ Bila registry GitHub Packages meminta autentikasi, simpan `gpr.user` dan `gpr.ke
 ```sh
 node --test tests/scheduler.test.cjs
 node tests/browser-smoke.cjs
-./gradlew :patches:verifyPatchChoices :patches:buildAndroid
+./gradlew :patches:testNativePlan :patches:verifyPatchChoices :patches:buildAndroid
 ./gradlew :patches:verifyTarget -PtargetApk=/path/to/GreatDay-original.apk
 ```
 

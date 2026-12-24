@@ -507,3 +507,69 @@ test('one slot per date survives editing the time or loading time-keyed trials',
     }
   }
 });
+
+// ---- Background captures ----
+function nativeApp({ allowed = true, takePhoto = false, online = false, captures = [], queue = [], minutes = 0 } = {}) {
+  const map = new Map(), sent = [], stored = [...queue];
+  const doc = { visibilityState: 'visible', querySelectorAll: () => [] };
+  const app = new Integration({ root: {}, document: doc, now: () => NOW + minutes * 60000,
+    storage: { getItem: k => map.get(k) || null, setItem: (k, v) => map.set(k, v) } });
+  app.refreshNotifications = async () => {};
+  const machine = { auth: { gdAuth: { id: 'c', userId: 'u' }, companySetting: { offlineMode: allowed } },
+    networkService: { isOnline: online, isOffline: !online }, dataRecord: {},
+    getAttendanceSetting: () => ({ takePhoto }), resetDataRecord() { this.dataRecord = {}; },
+    async collectResponseData() { return { id: 'new', datetime: 'now', attOn: 'online', geolocation: { ...this.dataRecord.geolocation } }; } };
+  const service = { baseStorage: { getGreatdayStorage: async () => [...stored] },
+    async saveAttendanceToStorage(record) { stored.push(record); return [...stored]; } };
+  app.attachMachine(machine); app.attachSync(service);
+  app.engine.configure(config);
+  const account = app.identity;
+  let status = { captures: captures.map(c => ({ account, ...c })), missing: [] };
+  app.nativePort = { postMessage() {} };
+  app.nativeCall = async (method, data) => {
+    sent.push([method, data]);
+    if (method === 'ack') status = { ...status, captures: status.captures.filter(c => !data.ids.includes(c.id)) };
+    return status;
+  };
+  return { app, machine, stored, sent };
+}
+const capture = { id: 'abc', slot: 'in', date: '2026-11-06', scheduled: '08:00', time: NOW, latitude: -3.3, longitude: 114.6, accuracy: 12 };
+
+test('a background capture becomes a GreatDay offline record with its own time and place', async () => {
+  const { app, stored, sent } = nativeApp({ captures: [capture], minutes: 90 });
+  await app.syncNative(true);
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].id, 'abc'); assert.equal(stored[0].attOn, 'offline');
+  assert.equal(stored[0].datetime, new Date(NOW).toISOString());
+  assert.equal(stored[0].geolocation.latitude, -3.3);
+  assert.equal(app.engine.ledger['2026-11-06:in'].status, 'stored-offline');
+  assert.deepEqual(app.captures(), []);
+  assert.equal(sent[0][1].config.account, app.identity);
+  await app.syncNative(true); assert.equal(stored.length, 1);
+});
+test('an already queued capture is only acknowledged', async () => {
+  const { app, stored } = nativeApp({ captures: [capture], queue: [{ id: 'abc' }] });
+  await app.syncNative(true);
+  assert.equal(stored.length, 1); assert.deepEqual(app.captures(), []);
+});
+test('captures are kept when GreatDay cannot take them', async () => {
+  for (const options of [{ allowed: false }, { takePhoto: true }]) {
+    const { app, stored } = nativeApp({ captures: [capture], ...options });
+    await app.syncNative(true);
+    assert.equal(stored.length, 0); assert.equal(app.captures().length, 1);
+    assert.equal(app.awaitingNative({ key: '2026-11-06:in', scheduledAt: NOW }), true);
+  }
+});
+test('a capture of another account is never imported', async () => {
+  const { app, stored } = nativeApp({ captures: [{ ...capture, account: 'someone-else' }] });
+  await app.syncNative(true);
+  assert.equal(stored.length, 0);
+});
+test('the open app gives the background service time before recording offline itself', () => {
+  const job = { key: '2026-11-06:in', scheduledAt: NOW };
+  const offline = nativeApp({ minutes: 1 }), late = nativeApp({ minutes: 3 }), online = nativeApp({ minutes: 1, online: true });
+  for (const x of [offline, late, online]) x.app.controller = { attendanceMachineService: x.machine };
+  assert.equal(offline.app.awaitingNative(job), true);
+  assert.equal(late.app.awaitingNative(job), false);
+  assert.equal(online.app.awaitingNative(job), false);
+});

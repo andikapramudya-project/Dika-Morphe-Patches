@@ -1,6 +1,6 @@
 # Audit kompatibilitas
 
-Versi 0.10.0 tidak memodifikasi DEX aplikasi. Perubahan manifest hanya menghapus batas API 33 pada izin exact alarm. Bagian di bawah yang menyebut build uji adalah riwayat.
+Versi 0.11.0 menambahkan class native ke DEX aplikasi serta provider, dua receiver, satu service lokasi, dan izin terkait ke manifest (minSdk minimal 26). Bagian di bawah yang menyebut build uji adalah riwayat.
 
 Target adalah APK yang disediakan pemilik proyek, package `com.greatday.app`, manifest versionName `1.79.1`, versionCode `22725`. SHA-256 APK sumber:
 

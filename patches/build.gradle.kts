@@ -1,8 +1,73 @@
 import java.net.URLClassLoader
+import java.util.Properties
 
 dependencies {
     testImplementation("app.morphe:morphe-patcher:2.2.0")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+}
+
+// Compile a dependency-free Android runtime separately from the patcher's JVM code.
+// The generated raw DEX is merged by extendWith(), never loaded by the patch JVM.
+val nativeSdk = providers.environmentVariable("ANDROID_HOME")
+    .orElse(providers.environmentVariable("ANDROID_SDK_ROOT"))
+    .orElse(providers.provider {
+        val local = rootProject.file("local.properties")
+        if (local.isFile) Properties().apply { local.inputStream().use { load(it) } }.getProperty("sdk.dir")
+        else "${System.getProperty("user.home")}/AppData/Local/Android/Sdk"
+    })
+val androidJar = nativeSdk.map { file("$it/platforms/android-36/android.jar") }
+val d8Jar = nativeSdk.map { file("$it/build-tools/36.0.0/lib/d8.jar") }
+val nativeClasses = layout.buildDirectory.dir("native/classes")
+val compileNativeAttendance = tasks.register<JavaCompile>("compileNativeAttendance") {
+    source(rootProject.fileTree("native-runtime/src/main/java") { include("**/*.java") })
+    classpath = files(androidJar)
+    destinationDirectory.set(nativeClasses)
+    options.release.set(8)
+    options.encoding = "UTF-8"
+}
+val nativeAttendanceJar = tasks.register<Jar>("nativeAttendanceJar") {
+    dependsOn(compileNativeAttendance)
+    from(nativeClasses)
+    archiveFileName.set("native-attendance.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("native"))
+}
+val dexNativeAttendance = tasks.register<JavaExec>("dexNativeAttendance") {
+    dependsOn(nativeAttendanceJar)
+    classpath = files(d8Jar)
+    mainClass.set("com.android.tools.r8.D8")
+    val dexDir = layout.buildDirectory.dir("native/dex")
+    inputs.file(nativeAttendanceJar.flatMap { it.archiveFile })
+    inputs.file(androidJar)
+    inputs.file(d8Jar)
+    outputs.dir(dexDir)
+    doFirst {
+        dexDir.get().asFile.mkdirs()
+        args("--release", "--min-api", "26", "--lib", androidJar.get().absolutePath,
+            "--output", dexDir.get().asFile.absolutePath, nativeAttendanceJar.get().archiveFile.get().asFile.absolutePath)
+    }
+}
+val packageNativeAttendance = tasks.register<Copy>("packageNativeAttendance") {
+    dependsOn(dexNativeAttendance)
+    from(layout.buildDirectory.file("native/dex/classes.dex")) { rename { "native-attendance.mpe" } }
+    into(layout.buildDirectory.dir("generated/nativeResources/greatday8"))
+}
+tasks.named<ProcessResources>("processResources") {
+    dependsOn(packageNativeAttendance)
+    from(layout.buildDirectory.dir("generated/nativeResources"))
+}
+
+val compileNativePlanTests = tasks.register<JavaCompile>("compileNativePlanTests") {
+    source(rootProject.file("native-runtime/src/main/java/app/dika/greatday/nativebridge/SchedulePlan.java"),
+        rootProject.fileTree("native-runtime/src/test/java") { include("**/SchedulePlanTest.java") })
+    classpath = files()
+    destinationDirectory.set(layout.buildDirectory.dir("native/testClasses"))
+    options.release.set(8)
+    options.encoding = "UTF-8"
+}
+tasks.register<JavaExec>("testNativePlan") {
+    dependsOn(compileNativePlanTests)
+    classpath = files(compileNativePlanTests.flatMap { it.destinationDirectory })
+    mainClass.set("app.dika.greatday.nativebridge.SchedulePlanTest")
 }
 
 // Optional read-only-to-device integration check against the exact local original APK.
@@ -46,7 +111,9 @@ tasks.register("verifyPatchChoices") {
             val expected = listOf("Absen terjadwal", "Pengingat absen", "Konfirmasi sebelum kirim", "Diagnostik")
             val shared = declarations.getMethod("getGreatDayIntegrationPatch").invoke(null)
             check(shared.javaClass.getMethod("getName").invoke(shared) == null)
-            check((shared.javaClass.getMethod("getDependencies").invoke(shared) as Set<*>).isEmpty()) { "The integration patch must not pull in extra code" }
+            val native = loader.loadClass("app.dika.patches.greatday.NativeAttendancePatchKt")
+                .getMethod("getGreatDayNativeAttendancePatch").invoke(null)
+            check(shared.javaClass.getMethod("getDependencies").invoke(shared) == setOf(native)) { "Unexpected shared dependency" }
             getters.forEachIndexed { index, getter ->
                 val patch = declarations.getMethod(getter).invoke(null)
                 check(patch.javaClass.getMethod("getName").invoke(patch) == expected[index])

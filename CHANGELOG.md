@@ -1,3 +1,9 @@
+# 0.11.0
+
+- Alarm dan perekaman lokasi native kembali: tanpa koneksi, lokasi direkam walau aplikasi tertutup atau perangkat baru dinyalakan ulang; dengan koneksi hanya notifikasi.
+- Rekaman dimasukkan ke antrean offline GreatDay saat aplikasi dibuka, dengan jam dan lokasi saat direkam.
+- Teks penjelas di halaman Jadwal absen dihapus; peringatan hanya muncul bila ada izin yang kurang.
+
 # 0.10.0
 
 - Alur semi-otomatis: pengingat lalu pencatatan saat GreatDay dibuka. Runtime native dummy, hook DEX, dan jalur latar belakang lama dihapus.

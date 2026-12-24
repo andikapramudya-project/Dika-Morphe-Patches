@@ -7,7 +7,6 @@ import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.resourcePatch
 import java.security.MessageDigest
 import java.util.Properties
-import org.w3c.dom.Element
 
 private const val PREVIEW_ANCHOR = "this.defaultTimeoutAtt=5}ngOnInit(){"
 private const val OFFLINE_INIT = "ngOnInit(){this.params=this.navigationService.getParams()||this.navParams.get(\"params\")}"
@@ -28,6 +27,7 @@ private val greatDayCompatibility = Compatibility(
 // All selected features share one validation/injection transaction.
 // An unnamed dependency is hidden from the selectable patch list.
 val greatDayIntegrationPatch = resourcePatch {
+    dependsOn(greatDayNativeAttendancePatch)
     execute {
         fun resource(name: String): String = checkNotNull(
             object {}.javaClass.getResourceAsStream("/greatday8/$name")
@@ -88,15 +88,8 @@ val greatDayIntegrationPatch = resourcePatch {
         val core = resource("core.js")
         val runtime = resource("runtime.js")
         val ui = resource("ui.js")
-        // The APK caps exact-alarm access at API 33; reminders need it on Android 14+ too.
-        document("AndroidManifest.xml").use { manifest ->
-            val android = "http://schemas.android.com/apk/res/android"
-            val permissions = manifest.getElementsByTagName("uses-permission")
-            val exact = (0 until permissions.length).map { permissions.item(it) as Element }
-                .singleOrNull { it.getAttributeNS(android, "name") == "android.permission.SCHEDULE_EXACT_ALARM" }
-                ?: error("Unsupported manifest: exact alarm permission is missing")
-            exact.removeAttributeNS(android, "maxSdkVersion")
-        }
+        // Background alarms and the location service are declared next to GreatDay's own components.
+        document("AndroidManifest.xml").use { installNativeAttendanceManifest(it) }
         get("assets/public/dika/features.js", false).apply {
             parentFile.mkdirs()
             writeText("globalThis.DikaFeatures={scheduler:false,reminders:false,sendGate:false,diagnostics:false};")
@@ -126,7 +119,7 @@ private fun featurePatch(name: String, description: String, flag: String, select
 
 @Suppress("unused")
 val offlineSchedulePatch = featurePatch(
-    "Absen terjadwal", "Catat kehadiran sesuai jadwal WITA saat GreatDay dibuka.", "scheduler", true,
+    "Absen terjadwal", "Rekam lokasi offline sesuai jadwal WITA, juga saat GreatDay tertutup.", "scheduler", true,
 )
 @Suppress("unused")
 val attendanceReminderPatch = featurePatch(

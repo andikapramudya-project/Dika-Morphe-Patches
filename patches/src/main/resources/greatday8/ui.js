@@ -24,14 +24,13 @@
       .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px}
       .label{font-family:var(--title);font-size:16px;font-weight:700}.caption{font-size:12px;color:var(--muted)}
       .switch{position:relative;display:block;flex:0 0 41px;width:41px;height:26px}.switch input{position:absolute;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.track{display:block;height:26px;border-radius:13px;background:color-mix(in srgb,var(--muted) 45%,var(--surface));transition:background .2s;pointer-events:none}.track::after{content:'';position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .2s}.switch input:checked+.track{background:var(--accent)}.switch input:checked+.track::after{transform:translateX(15px)}.switch input:focus-visible+.track{outline:2px solid var(--accent);outline-offset:2px}
-      #dika-ready{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding:10px 16px;border-top:1px solid var(--line)}#dika-ready::before{content:'';flex:0 0 8px;height:8px;border-radius:50%;background:var(--muted)}#dika-ready[data-ready]::before{background:var(--in)}
+      #dika-ready{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px;color:var(--out);padding:10px 16px;border-top:1px solid var(--line)}#dika-ready[hidden]{display:none}#dika-allow[hidden]{display:none}
       #dika-state:not(:empty){padding:10px 16px;border-top:1px solid var(--line);font-size:12px}#dika-state p+p{margin-top:6px}
       .times{display:grid;grid-template-columns:1fr 1fr;padding:14px 0}.time-field{position:relative;display:block;padding:0 16px;min-width:0}.time-field+.time-field{border-left:1px solid var(--line)}
       .time-label{display:block;font-size:13px;color:var(--muted)}.time-value{display:block;font-family:var(--title);font-size:28px;font-weight:700;line-height:1.3;font-variant-numeric:tabular-nums;color:var(--in)}.time-field+.time-field .time-value{color:var(--out)}
       input[type=time]{position:absolute;inset:0;width:100%;height:100%;min-width:0;opacity:0;cursor:pointer}.time-field:focus-within{outline:2px solid var(--accent);outline-offset:-2px}
       fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:12px 16px 14px;min-width:0}legend{float:left;width:100%;padding:0;margin-bottom:10px;font-size:13px;color:var(--muted)}#dika-days{clear:both;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
       .day{position:relative}.day input{position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:pointer}.day span{display:grid;place-items:center;min-height:36px;border:1px solid var(--line);border-radius:18px;font-size:12px;color:var(--muted)}.day input:checked+span{background:color-mix(in srgb,var(--accent) 18%,var(--surface));border-color:var(--accent);color:var(--ink);font-weight:700}.day input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
-      .hint{font-size:12px;color:var(--muted);margin:0 4px 12px;line-height:1.5}
       .pending{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-left:3px solid var(--accent)}.pending[hidden]{display:none}.pending strong{display:block;font-family:var(--title);font-size:15px}.pending p{font-size:12px;color:var(--muted)}
       #dika-send{flex-shrink:0;border:0;border-radius:var(--radius);padding:10px 16px;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:700}
       details+details{border-top:1px solid var(--line)}summary{display:flex;align-items:center;gap:8px;padding:14px 16px;font-size:14px;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary span{margin-left:auto;font-size:12px;color:var(--muted)}summary::after{content:'';width:7px;height:7px;margin:0 2px 0 auto;border:solid var(--muted);border-width:2px 2px 0 0;transform:rotate(45deg);transition:transform .2s}summary span:not(:empty)~*,summary:has(span:not(:empty))::after{margin-left:4px}details[open]>summary::after{transform:rotate(135deg)}
@@ -52,21 +51,20 @@
       <section id="dika-card" role="dialog" aria-modal="true" aria-labelledby="dika-title">
         <header><button id="dika-close" type="button" aria-label="Kembali"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5m7-7-7 7 7 7"/></svg></button><h2 id="dika-title">Jadwal Absen</h2></header>
         <div class="scroll">
-          <div class="card pending" id="dika-pending" hidden><div><strong id="dika-pending-title"></strong><p id="dika-pending-text"></p></div><button id="dika-send" type="button">Kirim sekarang</button></div>
+          <div class="card pending" id="dika-pending" hidden><strong id="dika-pending-title"></strong><button id="dika-send" type="button">Kirim sekarang</button></div>
           <form id="dika-form">
             <div class="card">
-              <div class="row"><div><label class="label" for="dika-enabled">${app.features.scheduler ? 'Absen otomatis' : 'Pengingat aktif'}</label><p class="caption">WITA · toleransi 15 menit</p></div><label class="switch"><input id="dika-enabled" type="checkbox" role="switch" aria-label="Absen terjadwal"><span class="track"></span></label></div>
-              <p id="dika-ready"></p><div id="dika-state" role="status"></div>
+              <div class="row"><label class="label" for="dika-enabled">${app.features.scheduler ? 'Absen otomatis' : 'Pengingat aktif'}</label><label class="switch"><input id="dika-enabled" type="checkbox" role="switch" aria-label="Absen terjadwal"><span class="track"></span></label></div>
+              <div id="dika-ready" hidden><span id="dika-ready-text"></span><button id="dika-allow" type="button" class="export">Izinkan</button></div><div id="dika-state" role="status"></div>
             </div>
             <div class="card">
               <div class="times"><label class="time-field"><span class="time-label">Jam Masuk</span><span class="time-value" id="dika-in-display" aria-hidden="true"></span><input id="dika-in" type="time" required aria-label="Jam masuk"></label><label class="time-field"><span class="time-label">Jam Keluar</span><span class="time-value" id="dika-out-display" aria-hidden="true"></span><input id="dika-out" type="time" required aria-label="Jam pulang"></label></div>
               <fieldset><legend>Hari kerja</legend><div id="dika-days"></div></fieldset>
             </div>
-            <p class="hint">${app.features.scheduler ? 'Buka GreatDay atau ketuk pengingat dalam 15 menit sejak jadwal. Online: tekan tombol absen di halaman GreatDay. Tanpa koneksi: catatan ditahan sampai Anda menekan Kirim. ' : ''}Agar pengingat tepat waktu, izinkan "Alarm &amp; pengingat" di Info aplikasi.</p>
           </form>
           <div class="card">
             ${app.features.scheduler || app.features.reminders ? '<details id="dika-skip"><summary>Libur &amp; cuti <span id="dika-skip-count"></span></summary><div class="tool-actions"><button id="dika-skip-today" type="button" class="export">Lewati hari ini</button><input id="dika-skip-date" type="date" aria-label="Tanggal libur atau cuti"><button id="dika-skip-add" type="button" class="export">Tambah</button></div><ul id="dika-skip-list"></ul></details>' : ''}
-            <details><summary>Catatan offline <span id="dika-queue-count"></span></summary><ol id="dika-queue"></ol><p id="dika-queue-empty" class="empty">Belum diperiksa.</p><p id="dika-sync-state" class="log-time"></p></details>
+            <details><summary>Catatan offline <span id="dika-queue-count"></span></summary><ol id="dika-queue"></ol><p id="dika-queue-empty" class="empty">Belum diperiksa.</p></details>
             ${app.features.diagnostics ? `<details><summary>Riwayat <span id="dika-count"></span></summary><ol id="dika-log"></ol><p id="dika-empty" class="empty">Belum ada catatan.</p><button id="dika-clear-history" type="button" class="export">Bersihkan riwayat</button></details>
             <details><summary>Diagnostik</summary><button id="dika-export" type="button" class="export">Ekspor diagnostik</button><pre id="dika-diag" hidden></pre></details>
             <details id="dika-trial-tools"><summary>Uji coba</summary><p class="caption">Reset hanya pengunci hari ini. Percobaan berikutnya dapat menambah kehadiran asli.</p><div class="tool-actions"><button id="dika-reset-in" type="button" class="export">Reset masuk</button><button id="dika-reset-out" type="button" class="export">Reset pulang</button></div></details>` : ''}
@@ -126,22 +124,19 @@
       $(slot).onclick = () => { try { $(slot).showPicker?.(); } catch (_) { /* Native focus remains available. */ } };
     }
     const statusLabels = { 'reset-test': 'Reset uji', running: 'Berjalan', 'needs-user': 'Perlu diperiksa', 'stored-offline': 'Tersimpan offline', interrupted: 'Terputus', 'online-preview': 'Halaman kirim online dibuka' };
+    // Only states that say something happened; an idle day shows nothing.
     const scheduleLabels = {
-      disabled: 'Nonaktif', 'off-day': 'Bukan hari kerja', reminder: 'Pengingat aktif; pencatatan otomatis tidak dipilih', scheduled: 'Menunggu jadwal', missed: 'Lewat toleransi 15 menit',
-      waiting: 'Menunggu pencatatan', running: 'Sedang mencatat', 'needs-user': 'Perlu diperiksa; tidak diulang otomatis',
-      'already-attempted': 'Sudah dicoba hari ini; perubahan jam tidak mengulang',
-      interrupted: 'Percobaan terputus; periksa GreatDay', queued: 'Tersimpan di antrean offline; belum berarti diterima server',
-      'saved-unchecked': 'Pernah tersimpan offline; antrean belum terverifikasi',
-      'queue-missing': 'Catatan sudah tidak ada di antrean; penerimaan server belum terverifikasi'
-      , 'skipped-date': 'Libur atau cuti; dilewati', 'online-preview': 'Halaman GreatDay dibuka; pastikan tombol absen sudah ditekan'
+      captured: 'Direkam, menunggu masuk antrean', running: 'Sedang mencatat', 'needs-user': 'Perlu diperiksa',
+      queued: 'Belum dikirim', 'saved-unchecked': 'Tersimpan offline', 'queue-missing': 'Sudah keluar dari antrean',
+      interrupted: 'Terputus, periksa GreatDay', 'already-attempted': 'Sudah dicatat hari ini',
+      'online-preview': 'Halaman absen dibuka', 'skipped-date': 'Libur'
     };
     let skipSignature = null;
     app.render = () => {
       const waiting = app.pendingCount || 0;
       $('pending').hidden = !waiting;
       if (waiting) {
-        $('pending-title').textContent = waiting + ' kehadiran belum dikirim';
-        $('pending-text').textContent = app.isOffline() ? 'Tanpa koneksi. Ditahan sampai Anda menekan Kirim.' : 'Ditahan sampai Anda menekan Kirim.';
+        $('pending-title').textContent = waiting + ' belum dikirim';
         $('send').disabled = app.isOffline();
       }
       const snapshot = app.diagnostics();
@@ -162,15 +157,18 @@
         state.className = 'log-time'; state.textContent = app.features.sendGate || held.has(id) ? 'Menunggu kirim' : 'Tersimpan offline';
         row.append(label, state); qList.appendChild(row);
       }
-      $('sync-state').textContent = waiting ? waiting + ' catatan menunggu konfirmasi kirim.' : '';
       for (const id of ['reset-in','reset-out','clear-history']) if ($(id)) $(id).disabled = !app.engine || !!app.active || !!app.engine.busy;
-      const ready = snapshot.readiness;
-      $('ready').textContent = app.features.scheduler ? (ready || 'Siap · lokasi tanpa kamera') : (snapshot.accountKnown ? 'Akun GreatDay aktif' : 'Menunggu akun GreatDay');
-      $('ready').toggleAttribute('data-ready', !ready && app.features.scheduler);
+      // Speak up only when something needs the user.
+      const missing = app.nativeStatus?.missing || [];
+      const blocked = /izin mode offline|tanpa foto/.test(snapshot.readiness) ? snapshot.readiness : '';
+      $('ready').hidden = !missing.length && !blocked;
+      $('ready-text').textContent = missing.length ? 'Belum diizinkan: ' + missing[0] : blocked;
+      $('allow').hidden = !missing.length;
       $('state').textContent = '';
       for (const item of snapshot.scheduleState || []) {
+        if (!scheduleLabels[item.state]) continue;
         const line = document.createElement('p');
-        line.textContent = `${item.slot === 'in' ? 'Masuk' : 'Pulang'} ${item.scheduled} · ${scheduleLabels[item.state] || item.state}`;
+        line.textContent = `${item.slot === 'in' ? 'Masuk' : 'Pulang'} ${item.scheduled} · ${scheduleLabels[item.state]}`;
         $('state').appendChild(line);
       }
       $('message').textContent = $('message').hasAttribute('data-error') ? app.notice : '';
@@ -284,6 +282,7 @@
     new MutationObserver(addProfileEntry).observe(document.documentElement, { childList: true, subtree: true });
     addProfileEntry();
     $('close').onclick = close;
+    $('allow').onclick = () => app.requestPermissions().catch(error => { app.notice = error.message; app.render(); });
     document.addEventListener('ionBackButton', event => {
       if (!$('panel').hidden) event.detail.register(10000, close);
     });
@@ -301,7 +300,9 @@
         await app.configure({ enabled: $('enabled').checked, inTime: $('in').value, outTime: $('out').value,
           days: [...$('days').querySelectorAll('input:checked')].map(el => +el.value) });
         populate();
-        close();
+        // Stay open while a permission is still needed for the background schedule.
+        await app.syncNative(true).catch(() => {});
+        if (app.nativeStatus?.missing?.length) app.render(); else close();
       } catch (error) { app.notice = error.message || 'Jadwal belum tersimpan.'; $('message').setAttribute('data-error', ''); app.render(); }
       finally { $('save').disabled = false; }
     };
