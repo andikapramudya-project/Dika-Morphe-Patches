@@ -54,6 +54,7 @@
       // plain browser, where the web reminders below keep working.
       this.nativePort = null; this.nativeStatus = null; this.nativeRequests = new Map();
       this.nativeSequence = 0; this.nativeSyncedAt = null; this.nativeBusy = false;
+      this.nativeFreshAt = null; this.nativeWaitingSince = null; this.nativeExpected = env.expectsNative;
       this.failedImports = new Set();
       this.root.addEventListener?.('message', event => {
         if (event.data !== 'dika-native-attendance-v1' || !event.ports?.[0]) return;
@@ -171,6 +172,7 @@
       this.nativeBusy = true; this.nativeSyncedAt = this.now();
       try {
         this.nativeStatus = await this.nativeCall('sync', { config: this.nativeConfig() });
+        this.nativeFreshAt = this.now();
         await this.importCaptures();
         this.render();
       } finally { this.nativeBusy = false; }
@@ -181,9 +183,23 @@
     // Offline slots belong to the background service first; the open app only
     // records when that did not produce anything.
     awaitingNative(job) {
-      if (!this.nativePort || !job) return false;
+      if (!job || !this.expectsNative()) return false;
       if (this.captures().some(c => `${c.date}:${c.slot}` === job.key)) return true;
-      return !this.isOnline(this.controller?.attendanceMachineService) && this.now() - job.scheduledAt < 150000;
+      if (this.isOnline(this.controller?.attendanceMachineService)) return false;
+      // Right after a start or resume the bridge is still connecting and what
+      // was captured meanwhile is unknown. Wait for a current answer, but not
+      // forever: a broken bridge must not disable the in-app schedule.
+      if (this.nativeFreshAt === null || this.now() - this.nativeFreshAt > 12000) {
+        this.nativeWaitingSince ??= this.now();
+        return this.now() - this.nativeWaitingSince < 30000;
+      }
+      this.nativeWaitingSince = null;
+      return this.now() - job.scheduledAt < 150000;
+    }
+    // Every patched APK carries the native part; a plain browser does not.
+    expectsNative() {
+      if (this.nativePort) return true;
+      return this.nativeExpected ?? (!!this.root.Capacitor && /^https?:\/\/localhost$/.test(this.root.location?.origin || ''));
     }
     // Puts a background capture into GreatDay's own offline queue, with the
     // record built by GreatDay and the time and place measured at that moment.
@@ -555,7 +571,7 @@
       if (permission.display !== 'granted') { this.notice = 'Notifikasi belum diizinkan. Jadwal latar belakang tidak akan mengingatkan Anda.'; this.render(); return; }
       const plan = Core.notificationPlan(this.engine.config, this.now());
       const notifications = plan.map((item, i) => ({ id: NOTIFICATION_BASE + i,
-        title: `Absen ${item.slot === 'in' ? 'masuk' : 'pulang'}`,
+        title: `Waktunya absen ${item.slot === 'in' ? 'masuk' : 'pulang'}`,
         body: 'Ketuk untuk mencatat kehadiran.',
         schedule: { at: new Date(item.at), allowWhileIdle: true }, extra: { dikaOffline: true } }));
       if (notifications.length) await this.native('schedule', { notifications });

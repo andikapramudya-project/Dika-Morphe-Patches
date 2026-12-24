@@ -1,4 +1,4 @@
-# Checklist perangkat 0.11.0
+# Checklist perangkat 0.11.1
 
 Sudah lulus di emulator Android 16: perekaman dengan aplikasi mati dan tanpa internet, notifikasi saja saat online, dan perekaman setelah reboot. Belum ada yang diuji di perangkat nyata.
 

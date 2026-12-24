@@ -37,6 +37,7 @@ public final class NativeInitProvider extends ContentProvider {
         private WebView web;
         private WebMessagePort port;
         private long lastSeen;
+        private boolean heard;
         private String pageUrl;
         private final Runnable scan = new Runnable() {
             @Override public void run() {
@@ -44,12 +45,13 @@ public final class NativeInitProvider extends ContentProvider {
                 try {
                     WebView candidate = find(activity.getWindow().getDecorView());
                     if (candidate != null && allowed(candidate.getUrl())) {
+                        // A port offered before the page listens is lost: offer it again quickly until answered.
                         if (candidate != web || !candidate.getUrl().equals(pageUrl)
-                                || System.currentTimeMillis() - lastSeen > 6000) connect(candidate);
+                                || System.currentTimeMillis() - lastSeen > (heard ? 6000 : 900)) connect(candidate);
                         if (port != null) port.postMessage(new WebMessage("{\"event\":\"ping\"}"));
                     } else close();
                 } catch (Exception ignored) { close(); }
-                main.postDelayed(this, 2000);
+                main.postDelayed(this, heard ? 2000 : 1000);
             }
         };
         static boolean allowed(String url) {
@@ -60,7 +62,7 @@ public final class NativeInitProvider extends ContentProvider {
                     && "localhost".equals(uri.getEncodedAuthority());
         }
         private void connect(WebView candidate) {
-            close(); web = candidate; pageUrl = candidate.getUrl(); lastSeen = System.currentTimeMillis();
+            close(); web = candidate; pageUrl = candidate.getUrl(); lastSeen = System.currentTimeMillis(); heard = false;
             WebMessagePort[] pair = candidate.createWebMessageChannel();
             port = pair[0];
             final WebMessagePort channel = port;
@@ -71,7 +73,7 @@ public final class NativeInitProvider extends ContentProvider {
                     long id = 0;
                     try {
                         JSONObject request = new JSONObject(message.getData());
-                        lastSeen = System.currentTimeMillis();
+                        lastSeen = System.currentTimeMillis(); heard = true;
                         if ("pong".equals(request.optString("method"))) return;
                         id = request.getLong("id");
                         Store store = new Store(activity);

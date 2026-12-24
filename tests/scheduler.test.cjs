@@ -343,7 +343,7 @@ test('reminder-only selection never records and uses concise notification text',
   };
   await f.app.poll();assert.equal(f.calls(),0);
   await f.app.refreshNotifications(false);assert.ok(sent.length>0);
-  assert.equal(sent[0].title,'Absen pulang');assert.equal(sent[0].body,'Ketuk untuk mencatat kehadiran.');
+  assert.equal(sent[0].title,'Waktunya absen pulang');assert.equal(sent[0].body,'Ketuk untuk mencatat kehadiran.');
   f.app.features.reminders=false;sent.length=0;await f.app.refreshNotifications(false);assert.equal(sent.length,0);
 });
 
@@ -568,8 +568,19 @@ test('a capture of another account is never imported', async () => {
 test('the open app gives the background service time before recording offline itself', () => {
   const job = { key: '2026-11-06:in', scheduledAt: NOW };
   const offline = nativeApp({ minutes: 1 }), late = nativeApp({ minutes: 3 }), online = nativeApp({ minutes: 1, online: true });
-  for (const x of [offline, late, online]) x.app.controller = { attendanceMachineService: x.machine };
+  for (const x of [offline, late, online]) { x.app.controller = { attendanceMachineService: x.machine }; x.app.nativeFreshAt = x.app.now(); }
   assert.equal(offline.app.awaitingNative(job), true);
   assert.equal(late.app.awaitingNative(job), false);
   assert.equal(online.app.awaitingNative(job), false);
+});
+test('a cold start waits for the bridge before recording offline, but not forever', () => {
+  let now = NOW + 5 * 60000; // Well past the capture window, as after opening the app late.
+  const app = new Integration({ root: {}, document: {}, now: () => now, expectsNative: true,
+    storage: { getItem: () => null, setItem() {} } });
+  const job = { key: '2026-11-06:in', scheduledAt: NOW };
+  assert.equal(app.awaitingNative(job), true);   // No bridge yet.
+  now += 20000; assert.equal(app.awaitingNative(job), true);
+  app.nativeFreshAt = now; assert.equal(app.awaitingNative(job), false); // Answered, nothing captured.
+  now += 60000; assert.equal(app.awaitingNative(job), true);  // Stale after a resume.
+  now += 31000; assert.equal(app.awaitingNative(job), false); // Broken bridge: fall back.
 });

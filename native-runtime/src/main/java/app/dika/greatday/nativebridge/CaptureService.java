@@ -29,8 +29,8 @@ public final class CaptureService extends Service implements LocationListener {
     private String slot;
     private long at;
     private boolean finished;
-    private final Runnable timeout = () -> finish("Absen " + Device.label(slot) + " belum direkam",
-            "Lokasi tidak didapat dalam 2 menit. Buka GreatDay.");
+    private final Runnable timeout = () -> finish(missed(),
+            "Lokasi tidak ditemukan. Ketuk untuk absen.");
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
@@ -39,7 +39,7 @@ public final class CaptureService extends Service implements LocationListener {
         slot = intent.getStringExtra("slot");
         at = intent.getLongExtra("at", 0);
         try {
-            android.app.Notification n = Device.build(this, "Absen " + Device.label(slot), "Mengambil lokasi…");
+            android.app.Notification n = Device.build(this, "Mencatat absen " + Device.label(slot), "Mengambil lokasi…");
             if (Build.VERSION.SDK_INT >= 29) startForeground(910719, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             else startForeground(910719, n);
             wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Dika:attendance");
@@ -51,7 +51,7 @@ public final class CaptureService extends Service implements LocationListener {
                 locations.requestLocationUpdates(provider, 1000L, 0f, this, Looper.getMainLooper());
             }
         } catch (Exception e) {
-            finish("Absen " + Device.label(slot) + " belum direkam", "Lokasi tidak dapat diakses. Periksa izin di GreatDay.");
+            finish(missed(), "Periksa izin atau GPS.");
         }
         return START_NOT_STICKY;
     }
@@ -81,12 +81,14 @@ public final class CaptureService extends Service implements LocationListener {
                     .put("accuracy", fix.getAccuracy()));
             SimpleDateFormat clock = new SimpleDateFormat("HH:mm", Locale.ROOT);
             clock.setTimeZone(TimeZone.getTimeZone(SchedulePlan.ZONE));
-            finish("Absen " + Device.label(slot) + " direkam " + clock.format(new Date(now)),
-                    "Tersimpan di HP. Buka GreatDay untuk memasukkan dan mengirim.");
+            finish("Absen " + Device.label(slot) + " tercatat · " + clock.format(new Date(now)),
+                    "Tersimpan di HP. Ketuk untuk memasukkan ke GreatDay.");
         } catch (Exception e) {
-            finish("Absen " + Device.label(slot) + " belum direkam", "Penyimpanan gagal. Buka GreatDay.");
+            finish(missed(), "Penyimpanan gagal. Ketuk untuk absen.");
         }
     }
+
+    private String missed() { return "Absen " + Device.label(slot) + " belum tercatat"; }
 
     private void finish(String title, String text) {
         if (finished) return;

@@ -3,7 +3,7 @@
 <p align="center">Kumpulan patch berbasis Morphe untuk GreatDay 8.</p>
 
 <p align="center">
-  <img alt="Versi" src="https://img.shields.io/badge/versi-0.11.0-d97706?style=flat-square" />
+  <img alt="Versi" src="https://img.shields.io/badge/versi-0.11.1-d97706?style=flat-square" />
   <img alt="Status" src="https://img.shields.io/badge/status-eksperimental-d97706?style=flat-square" />
   <img alt="Target" src="https://img.shields.io/badge/target-GreatDay%201.79.1-555?style=flat-square" />
   <img alt="Lisensi" src="https://img.shields.io/badge/lisensi-GPL--3.0-2563eb?style=flat-square" />
@@ -21,7 +21,7 @@
 
 ## Ringkasan
 
-Repositori ini memuat kode patch [Morphe](https://github.com/MorpheApp/morphe-patches-template) untuk aplikasi GreatDay 8 (`com.greatday.app`), versi **0.11.0**.
+Repositori ini memuat kode patch [Morphe](https://github.com/MorpheApp/morphe-patches-template) untuk aplikasi GreatDay 8 (`com.greatday.app`), versi **0.11.1**.
 
 ## Cara kerja
 
@@ -39,7 +39,7 @@ Repositori ini memuat kode patch [Morphe](https://github.com/MorpheApp/morphe-pa
 | --- | --- |
 | Target | APK GreatDay 8 versi 1.79.1 (22725), dicocokkan lewat enam fingerprint |
 | Pengujian | Tes Node, tes browser, penerapan patch ke APK acuan, alarm dan perekaman lokasi di emulator Android 16 |
-| Belum diuji | Perangkat nyata, pemasukan ke antrean dengan akun GreatDay, dan server GreatDay untuk versi 0.11.0 |
+| Belum diuji | Perangkat nyata, pemasukan ke antrean dengan akun GreatDay, dan server GreatDay untuk versi 0.11.1 |
 
 **Perhatian:** patch ini menjawab `OK` pada pemeriksaan tanda tangan `AntiTampering.verify`, karena APK hasil patch ditandatangani ulang dan aplikasi akan berhenti tanpa itu. Pemeriksaan lain tidak diubah.
 

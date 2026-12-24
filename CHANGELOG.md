@@ -1,3 +1,8 @@
+# 0.11.1
+
+- Aplikasi yang baru dibuka menunggu jembatan native sebelum merekam offline, sehingga rekaman latar belakang tidak lagi didahului jalur dalam aplikasi.
+- Teks notifikasi diringkas; ikon status bar baru (jam bercentang) dengan aksen oranye.
+
 # 0.11.0
 
 - Alarm dan perekaman lokasi native kembali: tanpa koneksi, lokasi direkam walau aplikasi tertutup atau perangkat baru dinyalakan ulang; dengan koneksi hanya notifikasi.

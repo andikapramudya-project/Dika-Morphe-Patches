@@ -19,20 +19,21 @@ public final class AlarmReceiver extends BroadcastReceiver {
             store.expected(slot, 0);
             Device.rearm(context);
             if (!SchedulePlan.isDue(System.currentTimeMillis(), at) || store.done(SchedulePlan.date(at) + ":" + slot)) return;
-            String title = "Absen " + Device.label(slot);
+            String title = "Waktunya absen " + Device.label(slot);
+            String missed = "Absen " + Device.label(slot) + " belum tercatat";
             if (Device.online(context)) {
-                Device.show(context, slot, title, "Ada koneksi. Ketuk untuk absen online.");
+                Device.show(context, slot, title, "Ketuk, lalu tekan tombol absen.");
             } else if (!config.optBoolean("record")) {
                 Device.show(context, slot, title, "Ketuk untuk mencatat kehadiran.");
             } else if (!Device.missing(context, true).stream().allMatch("Notifikasi"::equals)) {
-                Device.show(context, slot, title + " belum direkam", "Izin atau GPS belum siap. Buka GreatDay.");
+                Device.show(context, slot, missed, "Periksa izin atau GPS.");
             } else {
                 context.startForegroundService(new Intent(context, CaptureService.class)
                         .putExtra("slot", slot).putExtra("at", at));
             }
         } catch (Exception e) {
             // A failure here must never crash GreatDay.
-            try { Device.show(context, slot, "Absen belum direkam", "Buka GreatDay untuk mencatat."); }
+            try { Device.show(context, slot, "Absen " + Device.label(slot) + " belum tercatat", "Ketuk untuk absen."); }
             catch (Exception ignored) { }
         }
     }

@@ -116,8 +116,10 @@ final class Device {
     static Notification build(Context c, String title, String text) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Jadwal absen", NotificationManager.IMPORTANCE_HIGH));
+        // The patch adds this icon to the APK; the system one is only a fallback.
+        int icon = c.getResources().getIdentifier("dika_ic_attendance", "drawable", c.getPackageName());
         Notification.Builder b = new Notification.Builder(c, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(title).setContentText(text)
+                .setSmallIcon(icon != 0 ? icon : android.R.drawable.ic_popup_reminder).setColor(0xFFF68A22).setContentTitle(title).setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true);
         Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
         if (open != null) b.setContentIntent(PendingIntent.getActivity(c, 910720, open,

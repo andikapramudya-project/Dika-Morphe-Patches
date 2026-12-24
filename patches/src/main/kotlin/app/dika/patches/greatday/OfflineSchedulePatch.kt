@@ -90,6 +90,8 @@ val greatDayIntegrationPatch = resourcePatch {
         val ui = resource("ui.js")
         // Background alarms and the location service are declared next to GreatDay's own components.
         document("AndroidManifest.xml").use { installNativeAttendanceManifest(it) }
+        val icon = resource("dika_ic_attendance.xml")
+        get("res/drawable/dika_ic_attendance.xml", false).apply { parentFile.mkdirs(); writeText(icon) }
         get("assets/public/dika/features.js", false).apply {
             parentFile.mkdirs()
             writeText("globalThis.DikaFeatures={scheduler:false,reminders:false,sendGate:false,diagnostics:false};")
