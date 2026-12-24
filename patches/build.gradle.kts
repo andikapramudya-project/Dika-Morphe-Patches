@@ -125,3 +125,7 @@ tasks.register("verifyPatchChoices") {
         }
     }
 }
+
+// buildAndroid menambahkan classes.dex ke dalam berkas jar (.mpp). Task apa pun yang
+// membangun ulang jar harus menambahkannya lagi, kalau tidak Morphe di Android menolak berkasnya.
+tasks.named("jar") { finalizedBy("buildAndroid") }
