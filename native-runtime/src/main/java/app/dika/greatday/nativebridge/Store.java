@@ -64,6 +64,12 @@ final class Store {
     /** One capture per date and slot; changing the hour never opens a second one. */
     boolean done(String key) { return prefs.getStringSet("done", new HashSet<>()).contains(key); }
 
+    /** Diagnostics only: lets a slot be tried again on the same day. */
+    void reset(String key) {
+        Set<String> done = new HashSet<>(prefs.getStringSet("done", new HashSet<>()));
+        if (done.remove(key)) commit(prefs.edit().putStringSet("done", done));
+    }
+
     void capture(String key, JSONObject capture) {
         JSONArray list = captures().put(capture);
         while (list.length() > LIMIT) list.remove(0);

@@ -83,6 +83,7 @@ public final class NativeInitProvider extends ContentProvider {
                                 JSONObject config = request.optJSONObject("config");
                                 if (config != null && (store.configure(config) || store.expected("in") == 0)) Device.rearm(activity);
                                 break;
+                            case "reset": store.reset(request.getString("key")); Device.rearm(activity); break;
                             case "ack": store.acknowledge(request.optJSONArray("ids")); break;
                             case "permissions": Device.request(activity, store.config().optBoolean("record", true)); break;
                             default: throw new IllegalArgumentException("Perintah native tidak dikenal");

@@ -106,5 +106,23 @@ if(mode!=='unbound'){
       assert.deepEqual(errors, []); await context.close();
     }
     console.log('PASS all 16 feature combinations');
+    for (const theme of ['light', 'dark']) {
+      const page = await browser.newPage();
+      await page.goto(`${base}/?mode=offline&theme=${theme}&${flags}`); await page.click('[data-dika-entry]');
+      const ratio = await page.locator('#dika-export').evaluate(button => {
+        const ctx = document.createElement('canvas').getContext('2d');
+        const light = color => {
+          ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1);
+          return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+            .map(v => v / 255 <= .04045 ? v / 255 / 12.92 : ((v / 255 + .055) / 1.055) ** 2.4)
+            .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+        };
+        const ink = light(getComputedStyle(button).color), bg = light(getComputedStyle(button.closest('.card')).backgroundColor);
+        return (Math.max(ink, bg) + .05) / (Math.min(ink, bg) + .05);
+      });
+      assert.ok(ratio >= 4.5, `${theme} button contrast ${ratio.toFixed(2)}`);
+      console.log(`PASS ${theme} contrast ${ratio.toFixed(2)}`);
+      await page.close();
+    }
   } finally { await browser?.close(); server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

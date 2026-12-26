@@ -20,15 +20,19 @@ import java.util.Locale;
 import java.util.TimeZone;
 import org.json.JSONObject;
 
-/** Short foreground service: one real location fix for one attendance slot. */
+/** Foreground service: one real location fix for one attendance slot. */
 public final class CaptureService extends Service implements LocationListener {
     private static final long TIMEOUT_MS = 120_000L;
+    private static final long SETTLE_MS = 20_000L;
+    private static final float GOOD_ACCURACY_M = 30f;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private LocationManager locations;
     private PowerManager.WakeLock wake;
     private String slot;
     private long at;
     private boolean finished;
+    private Location best;
+    private final Runnable settle = () -> save(best);
     private final Runnable timeout = () -> finish(missed(),
             "Lokasi tidak ditemukan. Ketuk untuk absen.");
 
@@ -43,9 +47,11 @@ public final class CaptureService extends Service implements LocationListener {
             if (Build.VERSION.SDK_INT >= 29) startForeground(910719, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             else startForeground(910719, n);
             wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Dika:attendance");
-            wake.acquire(TIMEOUT_MS + 10_000L);
+            // Keep trying until the schedule's tolerance ends, not just once.
+            long window = Math.max(TIMEOUT_MS, at + SchedulePlan.GRACE_MS - System.currentTimeMillis());
+            wake.acquire(window + 10_000L);
             locations = getSystemService(LocationManager.class);
-            handler.postDelayed(timeout, TIMEOUT_MS);
+            handler.postDelayed(timeout, window);
             for (String provider : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
                 if (finished || !locations.getAllProviders().contains(provider)) continue;
                 locations.requestLocationUpdates(provider, 1000L, 0f, this, Looper.getMainLooper());
@@ -68,6 +74,15 @@ public final class CaptureService extends Service implements LocationListener {
 
     @Override public void onLocationChanged(Location fix) {
         if (finished || !acceptable(fix)) return;
+        // A coarse first fix gets a moment to be replaced by a sharper one.
+        boolean first = best == null;
+        if (first || fix.getAccuracy() <= best.getAccuracy()) best = fix;
+        if (best.getAccuracy() <= GOOD_ACCURACY_M) save(best);
+        else if (first) handler.postDelayed(settle, SETTLE_MS);
+    }
+
+    private void save(Location fix) {
+        if (finished) return;
         try {
             Store store = new Store(this);
             JSONObject config = store.config();
@@ -101,6 +116,7 @@ public final class CaptureService extends Service implements LocationListener {
 
     private void release() {
         handler.removeCallbacks(timeout);
+        handler.removeCallbacks(settle);
         if (locations != null) try { locations.removeUpdates(this); } catch (Exception ignored) { }
         if (wake != null && wake.isHeld()) wake.release();
     }

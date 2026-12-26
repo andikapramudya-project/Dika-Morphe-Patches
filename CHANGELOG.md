@@ -1,3 +1,11 @@
+# 0.11.3
+
+- Mode gelap: tulisan tombol pada halaman Jadwal absen kini terbaca.
+- Perekaman latar belakang mencari lokasi sampai batas toleransi 15 menit, dan menunggu sampai 20 detik untuk lokasi yang lebih akurat.
+- Tidak lagi merekam di latar belakang bila GreatDay mewajibkan foto atau mematikan mode offline; hanya notifikasi.
+- Reset percobaan (Diagnostik) juga membuka pengunci perekaman latar belakang.
+- Rekaman lama yang belum masuk antrean ditampilkan di halaman Jadwal absen.
+
 # 0.11.2
 
 - Nama patch dan deskripsinya berbahasa Inggris; grup patch berganti nama menjadi Dika Patches.

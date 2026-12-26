@@ -584,3 +584,16 @@ test('a cold start waits for the bridge before recording offline, but not foreve
   now += 60000; assert.equal(app.awaitingNative(job), true);  // Stale after a resume.
   now += 31000; assert.equal(app.awaitingNative(job), false); // Broken bridge: fall back.
 });
+
+test('background recording is off when GreatDay could not queue the capture', () => {
+  for (const [options, expected] of [[{}, true], [{ allowed: false }, false], [{ takePhoto: true }, false]]) {
+    assert.equal(nativeApp(options).app.nativeConfig().record, expected);
+  }
+});
+
+test('a diagnostic reset also unlocks the background service', async () => {
+  const { app, sent } = nativeApp();
+  app.features.diagnostics = true;
+  app.resetTrial('in');
+  assert.deepEqual(sent.find(x => x[0] === 'reset')[1], { key: '2026-11-06:in' });
+});

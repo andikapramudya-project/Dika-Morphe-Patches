@@ -163,7 +163,12 @@
     nativeConfig() {
       if (!this.engine || !this.identity) return undefined;
       const c = this.engine.config;
-      return { enabled: c.enabled && (this.features.scheduler || this.features.reminders), record: this.features.scheduler,
+      // Never record in the background what GreatDay would refuse to queue.
+      // Unknown (still loading) settings keep recording on.
+      let photo = false;
+      try { photo = this.machine?.getAttendanceSetting?.()?.takePhoto === true; } catch (_) { /* Not loaded yet. */ }
+      const record = this.features.scheduler && !photo && this.machine?.auth?.companySetting?.offlineMode !== false;
+      return { enabled: c.enabled && (this.features.scheduler || this.features.reminders), record,
         inTime: c.inTime, outTime: c.outTime, days: c.days, skipDates: c.skipDates, account: this.identity };
     }
     async syncNative(force = false) {
@@ -352,6 +357,8 @@
       if (!this.features.diagnostics) throw Error('Reset percobaan hanya tersedia bila Diagnostik dipilih.');
       if (!this.engine || !this.identity || this.active || this.engine.busy) throw Error('Tunggu proses absensi selesai dan akun siap.');
       const count = this.engine.resetTrial(slot);
+      // The background service keeps its own once-a-day lock.
+      if (this.nativePort) this.nativeCall('reset', { key: `${Core.wall(this.now(), Core.ZONE).date}:${slot}` }).catch(() => {});
       this.notice = 'Percobaan direset. Catatan offline GreatDay tetap disimpan.';
       this.render(); return count;
     }

@@ -38,7 +38,7 @@
       ol,ul{list-style:none;padding:0;margin-top:0;margin-bottom:0}#dika-queue,#dika-log{max-height:200px;overflow-y:auto}#dika-queue li,#dika-log li,#dika-skip-list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}#dika-log li{display:block}
       .log-time,.empty{font-size:12px;color:var(--muted)}
       .tool-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-      button.export,input[type=date]{min-height:36px;padding:0 14px;border:1px solid var(--accent);border-radius:var(--radius);background:transparent;color:var(--accent-ink,var(--accent));font-size:13px;font-weight:700}input[type=date]{border-color:var(--line);color:var(--ink);font-weight:400}
+      button.export,input[type=date]{min-height:36px;padding:0 14px;border:1px solid var(--accent);border-radius:var(--radius);background:transparent;color:color-mix(in srgb,var(--accent) 60%,var(--ink));font-size:13px;font-weight:700}input[type=date]{border-color:var(--line);color:var(--ink);font-weight:400}
       #dika-skip-list button{border:0;background:none;color:var(--out);font-size:13px}
       #dika-diag{padding:10px;border-radius:var(--radius);background:var(--page);font-size:10px;overflow:auto;white-space:pre-wrap;max-height:220px}
       #dika-tool-notice{font-size:12px;color:var(--muted);margin:0 4px}
@@ -76,33 +76,6 @@
     </div>`;
     document.body.appendChild(host);
     const $ = id => view.getElementById('dika-' + id);
-    // Keep the host application's surfaces/accent. Text contrast belongs to
-    // this custom panel; do not change Morphe or GreatDay global styles.
-    function updateContrast() {
-      const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.fillStyle = getComputedStyle($('save')).backgroundColor;
-      ctx.fillRect(0, 0, 1, 1);
-      const channels = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => {
-        const c = v / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
-      });
-      const luminance = channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
-      const accent = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
-      ctx.fillStyle = getComputedStyle($('card')).backgroundColor; ctx.fillRect(0, 0, 1, 1);
-      const surface = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
-      const light = rgb => rgb.map(v => { const c = v / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }).reduce((a,v,i) => a + v * [.2126,.7152,.0722][i], 0);
-      const bg = light(surface), end = bg > .179 ? 0 : 255;
-      for (let step = 0; step <= 100; step++) {
-        const rgb = accent.map(v => Math.round(v + (end - v) * step / 100)), ink = light(rgb);
-        if ((Math.max(ink, bg) + .05) / (Math.min(ink, bg) + .05) >= 4.5) {
-          host.style.setProperty('--accent-ink', 'rgb(' + rgb.join(',') + ')'); break;
-        }
-      }
-    }
-    updateContrast();
-    new MutationObserver(updateContrast).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
-    new MutationObserver(updateContrast).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', updateContrast);
     const hasSchedule = app.features.scheduler || app.features.reminders;
     $('form').hidden = !hasSchedule; $('save').hidden = !hasSchedule;
     if (!hasSchedule) $('title').textContent = 'Absensi';
@@ -169,6 +142,12 @@
         if (!scheduleLabels[item.state]) continue;
         const line = document.createElement('p');
         line.textContent = `${item.slot === 'in' ? 'Masuk' : 'Pulang'} ${item.scheduled} · ${scheduleLabels[item.state]}`;
+        $('state').appendChild(line);
+      }
+      const older = app.captures().filter(c => !snapshot.scheduleState.some(item => item.key === `${c.date}:${c.slot}`));
+      if (older.length) {
+        const line = document.createElement('p');
+        line.textContent = `${older.length} rekaman lama belum masuk antrean`;
         $('state').appendChild(line);
       }
       $('message').textContent = $('message').hasAttribute('data-error') ? app.notice : '';
