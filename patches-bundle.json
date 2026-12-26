@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-24T19:51:07+00:00",
+  "created_at": "2026-12-26T00:26:10+00:00",
   "description": "Absen terjadwal GreatDay 8: rekam offline di latar belakang, notifikasi saat online",
-  "download_url": "https://github.com/andikapramudya-project/dika-morphe-patches/releases/download/v0.11.2/patches-0.11.2.mpp",
+  "download_url": "https://github.com/andikapramudya-project/dika-morphe-patches/releases/download/v0.11.3/patches-0.11.3.mpp",
   "signature_download_url": "",
-  "version": "0.11.2"
+  "version": "0.11.3"
 }
